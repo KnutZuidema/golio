@@ -2,7 +2,9 @@ package lol
 
 import (
 	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -261,6 +263,42 @@ func TestMatchClient_Get(t *testing.T) {
 			name: "get response",
 			want: &Match{},
 			doer: mock.NewJSONMockDoer(Match{}, 200),
+		},
+		{
+			name: "decodes endOfGameResult from wire JSON",
+			want: &Match{
+				Metadata: &MatchMetadata{
+					DataVersion:  "2",
+					MatchID:      "EUW1_1",
+					Participants: []string{"puuid-1"},
+				},
+				Info: &MatchInfo{
+					EndOfGameResult: "GameComplete",
+					GameID:          1,
+					PlatformID:      "EUW1",
+					QueueID:         420,
+				},
+			},
+			doer: &mock.Doer{
+				Custom: func(_ *http.Request) (*http.Response, error) {
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Body: io.NopCloser(strings.NewReader(`{
+							"metadata": {
+								"dataVersion": "2",
+								"matchId": "EUW1_1",
+								"participants": ["puuid-1"]
+							},
+							"info": {
+								"endOfGameResult": "GameComplete",
+								"gameId": 1,
+								"platformId": "EUW1",
+								"queueId": 420
+							}
+						}`)),
+					}, nil
+				},
+			},
 		},
 		{
 			name:    "not found",

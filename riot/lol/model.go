@@ -141,6 +141,8 @@ type MatchMetadata struct {
 
 // MatchInfo contains the data for a specific match
 type MatchInfo struct {
+	// Refer to indicate if the game ended in termination.
+	EndOfGameResult string `json:"endOfGameResult"`
 	// Unix timestamp for when the game is created on the game server (i.e., the loading screen).
 	GameCreation int64 `json:"gameCreation"`
 	// Prior to patch 11.20, this field returns the game length in milliseconds calculated
