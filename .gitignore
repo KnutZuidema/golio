@@ -1,1 +1,16 @@
-.idea
+# IDE / editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+
+# Build and test artifacts
+coverage.txt
+*.out
+*.test
+bin/
+dist/
