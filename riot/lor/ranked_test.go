@@ -36,7 +36,7 @@ func TestRankedClient_GetMasters(t *testing.T) {
 				{Name: "Bob", Rank: 1, LeaguePoints: 200},
 			},
 			doer: &mock.Doer{
-				Custom: func(r *http.Request) (*http.Response, error) {
+				Custom: func(_ *http.Request) (*http.Response, error) {
 					return &http.Response{
 						StatusCode: http.StatusOK,
 						Body: io.NopCloser(strings.NewReader(
@@ -52,7 +52,7 @@ func TestRankedClient_GetMasters(t *testing.T) {
 			wantHost: "americas.api.riotgames.com",
 			want:     []*Player{},
 			doer: &mock.Doer{
-				Custom: func(r *http.Request) (*http.Response, error) {
+				Custom: func(_ *http.Request) (*http.Response, error) {
 					return &http.Response{
 						StatusCode: http.StatusOK,
 						Body:       io.NopCloser(strings.NewReader(`{"players":[]}`)),
