@@ -37,10 +37,6 @@ linters:
         linters:
           - revive
         text: "^exported:"
-      - path: ^riot/tft/match\.go$
-        linters:
-          - revive
-        text: "matchId"
 
 formatters:
   enable:

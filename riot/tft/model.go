@@ -299,14 +299,14 @@ type PlatformData struct {
 type PlatformStatus struct {
 	ID int `json:"id"`
 	// (Legal values: scheduled, in_progress, complete)
-	MaintenanceStatus string `json:"maintenanceStatus"`
+	MaintenanceStatus string `json:"maintenance_status"`
 	// (Legal values: info, warning, critical)
-	IncidentSeverity string            `json:"incidentSeverity"`
+	IncidentSeverity string            `json:"incident_severity"`
 	Titles           []PlatformContent `json:"titles"`
 	Updates          []UpdateContent   `json:"updates"`
-	CreatedAt        string            `json:"createdAt"`
-	ArchiveAt        string            `json:"archiveAt"`
-	UpdatedAt        string            `json:"updatedAt"`
+	CreatedAt        string            `json:"created_at"`
+	ArchiveAt        string            `json:"archive_at"`
+	UpdatedAt        string            `json:"updated_at"`
 	//	(Legal values: windows, macos, android, ios, ps4, xbone, switch)
 	Platforms []string `json:"platforms"`
 }
@@ -321,10 +321,10 @@ type UpdateContent struct {
 	Author  string `json:"author"`
 	Publish bool   `json:"publish"`
 	// (Legal values: riotclient, riotstatus, game)
-	PublishLocations []string          `json:"publishLocations"`
+	PublishLocations []string          `json:"publish_locations"`
 	Translations     []PlatformContent `json:"translations"`
-	CreatedAt        string            `json:"createdAt"`
-	UpdatedAt        string            `json:"updatedAt"`
+	CreatedAt        string            `json:"created_at"`
+	UpdatedAt        string            `json:"updated_at"`
 }
 
 type Summoner struct {
