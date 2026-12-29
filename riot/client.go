@@ -31,7 +31,7 @@ type Client struct {
 	// Deprecated: Use Client.LoL.Summoner instead. Will be removed in a future release.
 	Summoner *lol.SummonerClient
 	// Deprecated: Use Client.LoL.ThirdPartyCode instead. Will be removed in a future release.
-	ThirdPartyCode *lol.ThirdPartyCodeClient
+	ThirdPartyCode *lol.ThirdPartyCodeClient //nolint:staticcheck // Preserves deprecated v1 alias for compatibility.
 	// Deprecated: Use Client.LoL.Tournament instead. Will be removed in a future release.
 	Tournament *lol.TournamentClient
 

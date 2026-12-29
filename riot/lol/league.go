@@ -79,6 +79,17 @@ func (l *LeagueClient) ListPlayers(queue queue, tier tier, division division) ([
 	return leagues, nil
 }
 
+// ListPlayersPage returns players on the specified page of a league identified by its queue, tier and division
+func (l *LeagueClient) ListPlayersPage(queue queue, tier tier, division division, page int) ([]*LeagueItem, error) {
+	logger := l.logger().WithField("method", "ListPlayersPage")
+	var leagues []*LeagueItem
+	if err := l.c.GetInto(fmt.Sprintf(endpointGetLeaguesPage, queue, tier, division, page), &leagues); err != nil {
+		logger.Debug(err)
+		return nil, err
+	}
+	return leagues, nil
+}
+
 // Get returns a ranked league with the specified ID
 func (l *LeagueClient) Get(leagueID string) (*LeagueList, error) {
 	logger := l.logger().WithField("method", "Get")

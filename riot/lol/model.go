@@ -1,6 +1,8 @@
 package lol
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
@@ -45,6 +47,7 @@ func (i *ChampionInfo) GetChampions(client *datadragon.Client) ([]datadragon.Cha
 
 // ChampionMastery represents the mastery of a champion in the mastery system for a summoner
 type ChampionMastery struct {
+	PUUID                        string `json:"puuid"`
 	ChestGranted                 bool   `json:"chestGranted"`
 	ChampionLevel                int    `json:"championLevel"`
 	ChampionPoints               int    `json:"championPoints"`
@@ -141,6 +144,8 @@ type MatchMetadata struct {
 
 // MatchInfo contains the data for a specific match
 type MatchInfo struct {
+	// Refer to indicate if the game ended in termination.
+	EndOfGameResult string `json:"endOfGameResult"`
 	// Unix timestamp for when the game is created on the game server (i.e., the loading screen).
 	GameCreation int64 `json:"gameCreation"`
 	// Prior to patch 11.20, this field returns the game length in milliseconds calculated
@@ -452,10 +457,51 @@ type Team struct {
 	Win        bool       `json:"win"`
 }
 
-// MatchTimeline contains timeline frames for a match
+// MatchTimeline contains timeline frames for a match.
 type MatchTimeline struct {
-	Frames   []*MatchFrame `json:"frames"`
-	Interval int           `json:"frameInterval"`
+	// Metadata contains match metadata for v5 timeline responses.
+	Metadata *MatchMetadata `json:"metadata,omitempty"`
+	// Info contains timeline details and frames for v5 timeline responses.
+	Info *MatchTimelineInfo `json:"info,omitempty"`
+	// Deprecated: Use Info.Frames instead.
+	Frames []*MatchFrame `json:"frames"`
+	// Deprecated: Use Info.FrameInterval instead.
+	Interval int `json:"frameInterval"`
+}
+
+// UnmarshalJSON decodes both Match-v5 (metadata/info) and legacy top-level
+// (frames/frameInterval) timeline payloads, keeping deprecated Frames and Interval
+// populated from Info when Info is present.
+func (t *MatchTimeline) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type matchTimelineAlias MatchTimeline
+	var raw matchTimelineAlias
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*t = MatchTimeline(raw)
+	if t.Info != nil {
+		t.Frames = t.Info.Frames
+		t.Interval = t.Info.FrameInterval
+	}
+	return nil
+}
+
+// MatchTimelineInfo contains the info payload for a Match-v5 timeline response.
+type MatchTimelineInfo struct {
+	EndOfGameResult string                      `json:"endOfGameResult"`
+	FrameInterval   int                         `json:"frameInterval"`
+	GameID          int64                       `json:"gameId"`
+	Participants    []*MatchTimelineParticipant `json:"participants"`
+	Frames          []*MatchFrame               `json:"frames"`
+}
+
+// MatchTimelineParticipant maps a timeline participant ID to a PUUID.
+type MatchTimelineParticipant struct {
+	ParticipantID int    `json:"participantId"`
+	PUUID         string `json:"puuid"`
 }
 
 // MatchFrame is a single frame in the timeline of a game
@@ -467,16 +513,65 @@ type MatchFrame struct {
 
 // ParticipantFrame contains information about a participant in a game at a single timestamp
 type ParticipantFrame struct {
-	TotalGold           int            `json:"totalGold"`
-	TeamScore           int            `json:"teamScore"`
-	ParticipantID       int            `json:"participantId"`
-	Level               int            `json:"level"`
-	CurrentGold         int            `json:"currentGold"`
-	MinionsKilled       int            `json:"minionsKilled"`
-	DominionScore       int            `json:"dominionScore"`
-	Position            *MatchPosition `json:"position"`
-	XP                  int            `json:"xp"`
-	JungleMinionsKilled int            `json:"jungleMinionsKilled"`
+	ChampionStats            *ChampionStats `json:"championStats,omitempty"`
+	DamageStats              *DamageStats   `json:"damageStats,omitempty"`
+	GoldPerSecond            int            `json:"goldPerSecond,omitempty"`
+	TimeEnemySpentControlled int            `json:"timeEnemySpentControlled,omitempty"`
+	TotalGold                int            `json:"totalGold"`
+	TeamScore                int            `json:"teamScore"`
+	ParticipantID            int            `json:"participantId"`
+	Level                    int            `json:"level"`
+	CurrentGold              int            `json:"currentGold"`
+	MinionsKilled            int            `json:"minionsKilled"`
+	DominionScore            int            `json:"dominionScore"`
+	Position                 *MatchPosition `json:"position"`
+	XP                       int            `json:"xp"`
+	JungleMinionsKilled      int            `json:"jungleMinionsKilled"`
+}
+
+// ChampionStats holds a participant's champion statistics for a timeline frame.
+type ChampionStats struct {
+	AbilityHaste         int `json:"abilityHaste"`
+	AbilityPower         int `json:"abilityPower"`
+	Armor                int `json:"armor"`
+	ArmorPen             int `json:"armorPen"`
+	ArmorPenPercent      int `json:"armorPenPercent"`
+	AttackDamage         int `json:"attackDamage"`
+	AttackSpeed          int `json:"attackSpeed"`
+	BonusArmorPenPercent int `json:"bonusArmorPenPercent"`
+	BonusMagicPenPercent int `json:"bonusMagicPenPercent"`
+	CCReduction          int `json:"ccReduction"`
+	CooldownReduction    int `json:"cooldownReduction"`
+	Health               int `json:"health"`
+	HealthMax            int `json:"healthMax"`
+	HealthRegen          int `json:"healthRegen"`
+	Lifesteal            int `json:"lifesteal"`
+	MagicPen             int `json:"magicPen"`
+	MagicPenPercent      int `json:"magicPenPercent"`
+	MagicResist          int `json:"magicResist"`
+	MovementSpeed        int `json:"movementSpeed"`
+	Omnivamp             int `json:"omnivamp"`
+	PhysicalVamp         int `json:"physicalVamp"`
+	Power                int `json:"power"`
+	PowerMax             int `json:"powerMax"`
+	PowerRegen           int `json:"powerRegen"`
+	SpellVamp            int `json:"spellVamp"`
+}
+
+// DamageStats holds a participant's cumulative damage statistics for a timeline frame.
+type DamageStats struct {
+	MagicDamageDone               int `json:"magicDamageDone"`
+	MagicDamageDoneToChampions    int `json:"magicDamageDoneToChampions"`
+	MagicDamageTaken              int `json:"magicDamageTaken"`
+	PhysicalDamageDone            int `json:"physicalDamageDone"`
+	PhysicalDamageDoneToChampions int `json:"physicalDamageDoneToChampions"`
+	PhysicalDamageTaken           int `json:"physicalDamageTaken"`
+	TotalDamageDone               int `json:"totalDamageDone"`
+	TotalDamageDoneToChampions    int `json:"totalDamageDoneToChampions"`
+	TotalDamageTaken              int `json:"totalDamageTaken"`
+	TrueDamageDone                int `json:"trueDamageDone"`
+	TrueDamageDoneToChampions     int `json:"trueDamageDoneToChampions"`
+	TrueDamageTaken               int `json:"trueDamageTaken"`
 }
 
 // MatchEventType is the type of an event
@@ -520,29 +615,60 @@ var (
 
 // MatchEvent is an event in a match at a certain timestamp
 type MatchEvent struct {
-	EventType               string          `json:"eventType"`
-	TowerType               string          `json:"towerType"`
-	TeamID                  int             `json:"teamId"`
-	AscendedType            string          `json:"ascendedType"`
-	KillerID                int             `json:"killerId"`
-	LevelUpType             string          `json:"levelUpType"`
-	PointCaptured           string          `json:"pointCaptured"`
-	AssistingParticipantIDs []int           `json:"assistingParticipantIds"`
-	WardType                string          `json:"wardType"`
-	MonsterType             string          `json:"monsterType"`
-	Type                    *MatchEventType `json:"type"`
-	SkillSlot               int             `json:"skillSlot"`
-	VictimID                int             `json:"victimId"`
-	Timestamp               int             `json:"timestamp"`
-	AfterID                 int             `json:"afterId"`
-	MonsterSubType          string          `json:"monsterSubType"`
-	LaneType                string          `json:"laneType"`
-	ItemID                  int             `json:"itemId"`
-	ParticipantID           int             `json:"participantId"`
-	BuildingType            string          `json:"buildingType"`
-	CreatorID               int             `json:"creatorId"`
-	Position                *MatchPosition  `json:"position"`
-	BeforeID                int             `json:"beforeId"`
+	EventType               string              `json:"eventType"`
+	TowerType               string              `json:"towerType"`
+	TeamID                  int                 `json:"teamId"`
+	AscendedType            string              `json:"ascendedType"`
+	KillerID                int                 `json:"killerId"`
+	KillerTeamID            int                 `json:"killerTeamId,omitempty"`
+	KillStreakLength        int                 `json:"killStreakLength,omitempty"`
+	KillType                string              `json:"killType,omitempty"`
+	Level                   int                 `json:"level,omitempty"`
+	LevelUpType             string              `json:"levelUpType"`
+	MultiKillLength         int                 `json:"multiKillLength,omitempty"`
+	Name                    string              `json:"name,omitempty"`
+	PointCaptured           string              `json:"pointCaptured"`
+	AssistingParticipantIDs []int               `json:"assistingParticipantIds"`
+	WardType                string              `json:"wardType"`
+	MonsterType             string              `json:"monsterType"`
+	Type                    *MatchEventType     `json:"type"`
+	SkillSlot               int                 `json:"skillSlot"`
+	VictimID                int                 `json:"victimId"`
+	VictimDamageDealt       []*MatchEventDamage `json:"victimDamageDealt,omitempty"`
+	VictimDamageReceived    []*MatchEventDamage `json:"victimDamageReceived,omitempty"`
+	Timestamp               int                 `json:"timestamp"`
+	RealTimestamp           int64               `json:"realTimestamp,omitempty"`
+	ActualStartTime         int64               `json:"actualStartTime,omitempty"`
+	AfterID                 int                 `json:"afterId"`
+	MonsterSubType          string              `json:"monsterSubType"`
+	LaneType                string              `json:"laneType"`
+	ItemID                  int                 `json:"itemId"`
+	ParticipantID           int                 `json:"participantId"`
+	BuildingType            string              `json:"buildingType"`
+	Bounty                  int                 `json:"bounty,omitempty"`
+	ShutdownBounty          int                 `json:"shutdownBounty,omitempty"`
+	CreatorID               int                 `json:"creatorId"`
+	FeatType                int                 `json:"featType,omitempty"`
+	FeatValue               int                 `json:"featValue,omitempty"`
+	GameID                  int64               `json:"gameId,omitempty"`
+	GoldGain                int                 `json:"goldGain,omitempty"`
+	Position                *MatchPosition      `json:"position"`
+	BeforeID                int                 `json:"beforeId"`
+	TransformType           string              `json:"transformType,omitempty"`
+	WinningTeam             int                 `json:"winningTeam,omitempty"`
+}
+
+// MatchEventDamage holds damage breakdown details for a timeline event.
+type MatchEventDamage struct {
+	Basic          bool   `json:"basic"`
+	MagicDamage    int    `json:"magicDamage"`
+	Name           string `json:"name"`
+	ParticipantID  int    `json:"participantId"`
+	PhysicalDamage int    `json:"physicalDamage"`
+	SpellName      string `json:"spellName"`
+	SpellSlot      int    `json:"spellSlot"`
+	TrueDamage     int    `json:"trueDamage"`
+	Type           string `json:"type"`
 }
 
 // GetItem returns the item for this event
@@ -683,6 +809,49 @@ type StatusTranslation struct {
 	Locale    string `json:"locale"`
 	Content   string `json:"content"`
 	UpdatedAt string `json:"updated_at"`
+}
+
+// PlatformData contains platform status data returned by the status/v4 API.
+type PlatformData struct {
+	ID           string           `json:"id"`
+	Name         string           `json:"name"`
+	Locales      []string         `json:"locales"`
+	Maintenances []PlatformStatus `json:"maintenances"`
+	Incidents    []PlatformStatus `json:"incidents"`
+}
+
+// PlatformStatus represents a maintenance or incident entry in status/v4 responses.
+type PlatformStatus struct {
+	ID int `json:"id"`
+	// Legal values: scheduled, in_progress, complete.
+	MaintenanceStatus string `json:"maintenance_status"`
+	// Legal values: info, warning, critical.
+	IncidentSeverity string            `json:"incident_severity"`
+	Titles           []PlatformContent `json:"titles"`
+	Updates          []UpdateContent   `json:"updates"`
+	CreatedAt        string            `json:"created_at"`
+	ArchiveAt        string            `json:"archive_at"`
+	UpdatedAt        string            `json:"updated_at"`
+	// Legal values: windows, macos, android, ios, ps4, xbone, switch.
+	Platforms []string `json:"platforms"`
+}
+
+// PlatformContent holds localized status title or message text.
+type PlatformContent struct {
+	Locale  string `json:"locale"`
+	Content string `json:"content"`
+}
+
+// UpdateContent represents an update entry for a maintenance or incident.
+type UpdateContent struct {
+	ID      int    `json:"id"`
+	Author  string `json:"author"`
+	Publish bool   `json:"publish"`
+	// Legal values: riotclient, riotstatus, game.
+	PublishLocations []string          `json:"publish_locations"`
+	Translations     []PlatformContent `json:"translations"`
+	CreatedAt        string            `json:"created_at"`
+	UpdatedAt        string            `json:"updated_at"`
 }
 
 // Summoner represents a summoner with several related IDs
