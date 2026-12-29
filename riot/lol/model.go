@@ -46,6 +46,7 @@ func (i *ChampionInfo) GetChampions(client *datadragon.Client) ([]datadragon.Cha
 
 // ChampionMastery represents the mastery of a champion in the mastery system for a summoner
 type ChampionMastery struct {
+	PUUID                        string `json:"puuid"`
 	ChestGranted                 bool   `json:"chestGranted"`
 	ChampionLevel                int    `json:"championLevel"`
 	ChampionPoints               int    `json:"championPoints"`
