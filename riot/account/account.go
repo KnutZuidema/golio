@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/KnutZuidema/golio/api"
+	"github.com/KnutZuidema/golio/internal"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -12,10 +13,8 @@ import (
 func (ac *Client) GetByPUUID(puuid string) (*Account, error) {
 	logger := ac.logger().WithField("method", "GetByPUUID")
 	var account Account
-	c := *ac.c
-	c.Region = api.Region(api.RegionToRoute[c.Region])
 
-	if err := c.GetInto(
+	if err := ac.regionalClient().GetInto(
 		fmt.Sprintf(endpointGetByPUUID, puuid),
 		&account,
 	); err != nil {
@@ -29,10 +28,8 @@ func (ac *Client) GetByPUUID(puuid string) (*Account, error) {
 func (ac *Client) GetByRiotID(gameName, tagLine string) (*Account, error) {
 	logger := ac.logger().WithField("method", "GetByRiotID")
 	var account Account
-	c := *ac.c
-	c.Region = api.Region(api.RegionToRoute[c.Region])
 
-	if err := c.GetInto(
+	if err := ac.regionalClient().GetInto(
 		fmt.Sprintf(endpointGetByRiotID, gameName, tagLine),
 		&account,
 	); err != nil {
@@ -40,6 +37,16 @@ func (ac *Client) GetByRiotID(gameName, tagLine string) (*Account, error) {
 		return nil, err
 	}
 	return &account, nil
+}
+
+// regionalClient routes account-v1 requests via a regional host without mutating ac.c.
+// Riot's account-v1 API only accepts americas, asia, and europe, so SEA regions route to asia.
+func (ac *Client) regionalClient() *internal.Client {
+	c := ac.c.Regional()
+	if api.Route(c.Region) == api.RouteSEA {
+		return c.WithRoute(api.RouteAsia)
+	}
+	return c
 }
 
 func (ac *Client) logger() log.FieldLogger {

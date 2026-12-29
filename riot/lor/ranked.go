@@ -7,11 +7,15 @@ type RankedClient struct {
 	c *internal.Client
 }
 
+type leaderboardResponse struct {
+	Players []*Player `json:"players"`
+}
+
 // GetMasters returns all players currently in the Master tier for the region.
 func (c *RankedClient) GetMasters() ([]*Player, error) {
-	var players []*Player
-	if err := c.c.GetInto(endpointGetMaster, &players); err != nil {
+	var resp leaderboardResponse
+	if err := c.c.Regional().GetInto(endpointGetMaster, &resp); err != nil {
 		return nil, err
 	}
-	return players, nil
+	return resp.Players, nil
 }
