@@ -25,6 +25,7 @@ const (
 	endpointGetLeaguesBySummoner               = endpointLeagueBase + "/entries/by-summoner/%s"
 	endpointGetLeaguesByPuuid                  = endpointLeagueBase + "/entries/by-puuid/%s"
 	endpointGetLeagues                         = endpointLeagueBase + "/entries/%s/%s/%s"
+	endpointGetLeaguesPage                     = endpointGetLeagues + "?page=%d"
 	endpointGetLeague                          = endpointLeagueBase + "/leagues/%s"
 	endpointStatusBase                         = endpointBase + "/status/v3"
 	endpointGetStatus                          = endpointStatusBase + "/shard-data"
