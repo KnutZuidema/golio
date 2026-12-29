@@ -6,22 +6,32 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
 // Doer is an implementation of the Doer interface for testing purposes which always returns the set response
 // attribute
 type Doer struct {
+	mu           sync.Mutex
 	Response     http.Response
 	ResponseBody *ResponseBody
 	ResponseTime time.Duration
 	Custom       func(r *http.Request) (*http.Response, error)
 }
 
-// NewJSONMockDoer constructs a new MockDoer with the json representation of an object as body and the given status code
-// CAUTION: silently returns an empty response if object is fails json marshaling
+// NewJSONMockDoer constructs a new MockDoer with the json representation of an object as body and the given status code.
+// If object fails JSON marshaling, Do returns the marshal error.
 func NewJSONMockDoer(object interface{}, code int) *Doer {
-	buffer, _ := json.Marshal(object)
+	buffer, err := json.Marshal(object)
+	if err != nil {
+		return &Doer{
+			Custom: func(_ *http.Request) (*http.Response, error) {
+				return nil, fmt.Errorf("marshal mock JSON response: %w", err)
+			},
+		}
+	}
 	body := ResponseBody{
 		Content: buffer,
 	}
@@ -34,6 +44,7 @@ func NewJSONMockDoer(object interface{}, code int) *Doer {
 	}
 }
 
+// PathJSONResponse maps a request path suffix to a JSON response body and HTTP status code.
 type PathJSONResponse struct {
 	PathSuffix string
 	Object     interface{}
@@ -41,14 +52,20 @@ type PathJSONResponse struct {
 }
 
 // NewPathJSONMockDoer constructs a new MockDoer with the json representation of an
-// object as body and the given status code for the given path(s)
-// CAUTION: silently returns an empty response if object is fails json marshaling
+// object as body and the given status code for the given path(s).
+// If a matched object fails JSON marshaling, Do returns the marshal error.
 func NewPathJSONMockDoer(pathResponses []PathJSONResponse) *Doer {
 	return &Doer{
 		Custom: func(r *http.Request) (*http.Response, error) {
+			if r == nil || r.URL == nil {
+				return nil, errors.New("request or URL is nil")
+			}
 			for _, pathResponse := range pathResponses {
 				if strings.HasSuffix(r.URL.Path, pathResponse.PathSuffix) {
-					buffer, _ := json.Marshal(pathResponse.Object)
+					buffer, err := json.Marshal(pathResponse.Object)
+					if err != nil {
+						return nil, fmt.Errorf("marshal mock JSON response for path %q: %w", pathResponse.PathSuffix, err)
+					}
 					body := ResponseBody{
 						Content: buffer,
 					}
@@ -85,16 +102,31 @@ func NewHeaderMockDoer(code int, headers http.Header) *Doer {
 // Do returns the set HTTP response attribute after waiting for the specified amount of time
 // if a custom function is specified it is used instead
 func (d *Doer) Do(r *http.Request) (*http.Response, error) {
-	if d.Custom != nil {
-		return d.Custom(r)
+	d.mu.Lock()
+	custom := d.Custom
+	wait := d.ResponseTime
+	var respCopy http.Response
+	hasBody := d.ResponseBody != nil
+	if hasBody {
+		respCopy = d.Response
+		if d.Response.Header != nil {
+			respCopy.Header = d.Response.Header.Clone()
+		}
+		content := make([]byte, len(d.ResponseBody.Content))
+		copy(content, d.ResponseBody.Content)
+		respCopy.Body = &ResponseBody{Content: content}
 	}
-	timer := time.NewTimer(d.ResponseTime)
-	<-timer.C
-	// reset response body state
-	if d.ResponseBody != nil {
-		d.ResponseBody.lastPos = 0
-		d.ResponseBody.closed = false
-		d.Response.Body = d.ResponseBody
+	d.mu.Unlock()
+
+	if custom != nil {
+		return custom(r)
+	}
+	if wait > 0 {
+		timer := time.NewTimer(wait)
+		<-timer.C
+	}
+	if hasBody {
+		return &respCopy, nil
 	}
 	return &d.Response, nil
 }
@@ -108,15 +140,14 @@ func (f FailJSONEncoding) MarshalJSON() ([]byte, error) {
 }
 
 // NewRateLimitDoer returns a Doer which returns a 429 Too Many Requests error on the first request
-// and the given object on the second request.
+// and the given object on subsequent requests.
 func NewRateLimitDoer(object interface{}) *Doer {
-	rateLimitCount := 0
+	var calls atomic.Int32
 	return &Doer{
 		Custom: func(r *http.Request) (*http.Response, error) {
-			if rateLimitCount == 1 {
-				return NewJSONMockDoer(object, 200).Do(r)
+			if calls.Add(1) > 1 {
+				return NewJSONMockDoer(object, http.StatusOK).Do(r)
 			}
-			rateLimitCount++
 			return NewHeaderMockDoer(http.StatusTooManyRequests, http.Header{
 				"Retry-After": []string{"1"},
 			}).Do(r)
@@ -125,15 +156,14 @@ func NewRateLimitDoer(object interface{}) *Doer {
 }
 
 // NewUnavailableOnceDoer returns a Doer which will return a 503 Service Unavailable error on the first
-// request and the given object on the second request.
+// request and the given object on subsequent requests.
 func NewUnavailableOnceDoer(object interface{}) *Doer {
-	unavailableCount := 0
+	var calls atomic.Int32
 	return &Doer{
 		Custom: func(r *http.Request) (*http.Response, error) {
-			if unavailableCount == 1 {
-				return NewJSONMockDoer(object, 200).Do(r)
+			if calls.Add(1) > 1 {
+				return NewJSONMockDoer(object, http.StatusOK).Do(r)
 			}
-			unavailableCount++
 			return NewStatusMockDoer(http.StatusServiceUnavailable).Do(r)
 		},
 	}
