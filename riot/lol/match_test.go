@@ -1,10 +1,9 @@
 package lol
 
 import (
+	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -279,26 +278,19 @@ func TestMatchClient_Get(t *testing.T) {
 					QueueID:         420,
 				},
 			},
-			doer: &mock.Doer{
-				Custom: func(_ *http.Request) (*http.Response, error) {
-					return &http.Response{
-						StatusCode: http.StatusOK,
-						Body: io.NopCloser(strings.NewReader(`{
-							"metadata": {
-								"dataVersion": "2",
-								"matchId": "EUW1_1",
-								"participants": ["puuid-1"]
-							},
-							"info": {
-								"endOfGameResult": "GameComplete",
-								"gameId": 1,
-								"platformId": "EUW1",
-								"queueId": 420
-							}
-						}`)),
-					}, nil
+			doer: jsonBodyDoer(`{
+				"metadata": {
+					"dataVersion": "2",
+					"matchId": "EUW1_1",
+					"participants": ["puuid-1"]
 				},
-			},
+				"info": {
+					"endOfGameResult": "GameComplete",
+					"gameId": 1,
+					"platformId": "EUW1",
+					"queueId": 420
+				}
+			}`),
 		},
 		{
 			name:    "not found",
@@ -617,14 +609,7 @@ func TestMatchClient_GetTimeline(t *testing.T) {
 				Frames:   v5Frames,
 				Interval: 60000,
 			},
-			doer: &mock.Doer{
-				Custom: func(_ *http.Request) (*http.Response, error) {
-					return &http.Response{
-						StatusCode: http.StatusOK,
-						Body:       io.NopCloser(strings.NewReader(v5WireJSON)),
-					}, nil
-				},
-			},
+			doer: jsonBodyDoer(v5WireJSON),
 		},
 		{
 			name: "decodes legacy v4 top-level timeline",
@@ -632,14 +617,7 @@ func TestMatchClient_GetTimeline(t *testing.T) {
 				Frames:   legacyFrames,
 				Interval: 60000,
 			},
-			doer: &mock.Doer{
-				Custom: func(_ *http.Request) (*http.Response, error) {
-					return &http.Response{
-						StatusCode: http.StatusOK,
-						Body:       io.NopCloser(strings.NewReader(legacyWireJSON)),
-					}, nil
-				},
-			},
+			doer: jsonBodyDoer(legacyWireJSON),
 		},
 		{
 			name:    "not found",
@@ -709,5 +687,101 @@ func TestMatchClient_ConcurrentRouting(t *testing.T) {
 	require.Len(t, reqs, 30)
 	for _, req := range reqs {
 		assert.Equal(t, "americas.api.riotgames.com", req.URL.Host)
+	}
+}
+
+func TestMatchTimeline_UnmarshalJSON(t *testing.T) {
+	t.Parallel()
+	const v5JSON = `{
+		"metadata": {"dataVersion": "2", "matchId": "EUW1_1", "participants": ["p1"]},
+		"info": {
+			"endOfGameResult": "GameComplete",
+			"frameInterval": 60000,
+			"gameId": 42,
+			"frames": [{"timestamp": 60000}]
+		}
+	}`
+	const v4JSON = `{
+		"frameInterval": 30000,
+		"frames": [{"timestamp": 30000}]
+	}`
+	v5Timeline := func() MatchTimeline {
+		frames := []*MatchFrame{{Timestamp: 60000}}
+		return MatchTimeline{
+			Metadata: &MatchMetadata{DataVersion: "2", MatchID: "EUW1_1", Participants: []string{"p1"}},
+			Info: &MatchTimelineInfo{
+				EndOfGameResult: "GameComplete",
+				FrameInterval:   60000,
+				GameID:          42,
+				Frames:          frames,
+			},
+			Frames:   frames,
+			Interval: 60000,
+		}
+	}
+	v4Timeline := func() MatchTimeline {
+		return MatchTimeline{
+			Frames:   []*MatchFrame{{Timestamp: 30000}},
+			Interval: 30000,
+		}
+	}
+
+	tests := []struct {
+		name    string
+		initial MatchTimeline
+		payload string
+		want    MatchTimeline
+		wantErr bool
+	}{
+		{
+			name:    "null leaves receiver untouched",
+			initial: v5Timeline(),
+			payload: `null`,
+			want:    v5Timeline(),
+		},
+		{
+			name:    "padded null leaves receiver untouched",
+			initial: v5Timeline(),
+			payload: "  null\n",
+			want:    v5Timeline(),
+		},
+		{
+			name:    "malformed JSON returns error and leaves receiver untouched",
+			initial: v5Timeline(),
+			payload: `{invalid`,
+			want:    v5Timeline(),
+			wantErr: true,
+		},
+		{
+			name:    "v5 followed by v4 replaces all fields",
+			initial: v5Timeline(),
+			payload: v4JSON,
+			want:    v4Timeline(),
+		},
+		{
+			name:    "v4 followed by v5 replaces all fields and mirrors Info",
+			initial: v4Timeline(),
+			payload: v5JSON,
+			want:    v5Timeline(),
+		},
+		{
+			name:    "v5 followed by empty object clears all fields",
+			initial: v5Timeline(),
+			payload: `{}`,
+			want:    MatchTimeline{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := tt.initial
+			err := json.Unmarshal([]byte(tt.payload), &got)
+			if tt.wantErr {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, tt.want, got)
+		})
 	}
 }

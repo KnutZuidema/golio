@@ -97,13 +97,7 @@ func TestTFTLeague_GetEntriesByPUUID(t *testing.T) {
 		"hotStreak": true,
 		"veteran": false,
 		"inactive": false,
-		"freshBlood": true,
-		"miniSeries": [{
-			"losses": 1,
-			"progress": "WLN",
-			"target": 2,
-			"wins": 1
-		}]
+		"freshBlood": true
 	}]`
 	tests := []struct {
 		name    string
@@ -127,12 +121,6 @@ func TestTFTLeague_GetEntriesByPUUID(t *testing.T) {
 				Veteran:      false,
 				Inactive:     false,
 				FreshBlood:   true,
-				MiniSeries: []MiniSerie{{
-					Losses:   1,
-					Progress: "WLN",
-					Target:   2,
-					Wins:     1,
-				}},
 			}},
 			doer: &mock.Doer{
 				Custom: func(_ *http.Request) (*http.Response, error) {

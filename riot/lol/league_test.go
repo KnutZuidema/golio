@@ -2,9 +2,7 @@ package lol
 
 import (
 	"fmt"
-	"io"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/sirupsen/logrus"
@@ -190,14 +188,7 @@ func TestLeagueClient_ListPlayersPage(t *testing.T) {
 				PUUID:        "puuid-1",
 				LeaguePoints: 88,
 			}},
-			doer: &mock.Doer{
-				Custom: func(_ *http.Request) (*http.Response, error) {
-					return &http.Response{
-						StatusCode: http.StatusOK,
-						Body:       io.NopCloser(strings.NewReader(wireJSON)),
-					}, nil
-				},
-			},
+			doer: jsonBodyDoer(wireJSON),
 		},
 		{
 			name:    "not found",

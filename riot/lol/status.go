@@ -34,6 +34,7 @@ func (s *StatusClient) GetPlatformData() (*PlatformData, error) {
 	}
 	return data, nil
 }
+
 func (s *StatusClient) logger() log.FieldLogger {
 	return s.c.Logger().WithField("category", "status")
 }

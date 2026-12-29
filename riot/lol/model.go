@@ -1,6 +1,7 @@
 package lol
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -472,6 +473,9 @@ type MatchTimeline struct {
 // (frames/frameInterval) timeline payloads, keeping deprecated Frames and Interval
 // populated from Info when Info is present.
 func (t *MatchTimeline) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
 	type matchTimelineAlias MatchTimeline
 	var raw matchTimelineAlias
 	if err := json.Unmarshal(data, &raw); err != nil {

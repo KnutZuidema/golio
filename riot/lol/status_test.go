@@ -2,9 +2,7 @@ package lol
 
 import (
 	"fmt"
-	"io"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/sirupsen/logrus"
@@ -129,14 +127,7 @@ func TestStatusClient_GetPlatformData(t *testing.T) {
 					Platforms:         []string{"windows"},
 				}},
 			},
-			doer: &mock.Doer{
-				Custom: func(_ *http.Request) (*http.Response, error) {
-					return &http.Response{
-						StatusCode: http.StatusOK,
-						Body:       io.NopCloser(strings.NewReader(wireJSON)),
-					}, nil
-				},
-			},
+			doer: jsonBodyDoer(wireJSON),
 		},
 		{
 			name:    "not found",
