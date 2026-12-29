@@ -9,7 +9,7 @@ linters:
     - revive
     - staticcheck
     - unused
-    # - bodyclose # enabled in #84 once response body leaks are fixed
+    - bodyclose
   settings:
     govet:
       enable:
@@ -33,14 +33,10 @@ linters:
         linters:
           - revive
         text: "^package-comments:"
-      - path: ^(internal/mock/mock_doer|internal/request_options|riot/tft/constants|riot/tft/model)\.go$
+      - path: ^(internal/request_options|riot/tft/constants|riot/tft/model)\.go$
         linters:
           - revive
         text: "^exported:"
-      - path: ^datadragon/data_dragon\.go$
-        linters:
-          - revive
-        text: "championsById"
       - path: ^riot/tft/match\.go$
         linters:
           - revive
