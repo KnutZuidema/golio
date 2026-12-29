@@ -1,30 +1,67 @@
 name: CI
-on: [push, pull_request]
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/setup-go@v1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
         with:
-          go-version: 1.17
-      - uses: actions/checkout@v2
-      - run: go mod download
-      - run: go build .
+          go-version: '1.22'
+      - run: go build ./...
+      - run: go vet ./...
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
-      - run: docker run --rm -v $(pwd):/app -w /app golangci/golangci-lint golangci-lint run 2> /dev/null
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          # Pin Go 1.25 to match golangci-lint v2.5 (built with Go 1.25)
+          go-version: '1.25'
+      - uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.5
+
+  test-matrix:
+    name: Test (Go ${{ matrix.go-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go-version: ['1.22', 'stable']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go-version }}
+      - run: go test -race -coverprofile=coverage.txt -covermode=atomic ./...
+
+  # Required status check name in master branch protection.
   test:
     name: Test
     runs-on: ubuntu-latest
+    needs: [test-matrix]
+    if: always()
     steps:
-      - uses: actions/checkout@v2
-      - run: go mod download
-      - run: go test -race -coverprofile=coverage.txt -covermode=atomic $(go list ./... | grep -v test)
-      - uses: codecov/codecov-action@v1
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          file: ./coverage.txt
+      - name: Check test matrix result
+        if: needs.test-matrix.result != 'success'
+        run: |
+          echo "Test matrix failed with result: ${{ needs.test-matrix.result }}"
+          exit 1
+      - name: Report success
+        run: echo "All Go version test jobs passed."
