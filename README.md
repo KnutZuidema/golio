@@ -22,8 +22,8 @@ go get github.com/KnutZuidema/golio
 - **Teamfight Tactics** (`client.Riot.TFT`) — League, Match, Spectator, Status, Summoner
 - **Valorant** (`client.Riot.Val`) — Content, Match, Ranked, Status
 - **Legends of Runeterra** (`client.Riot.LoR`) — Ranked
-- **Data Dragon** (`client.DataDragon`) — champions, items, profile icons, summoner spells, and patch versions
-- **Static Data** (`client.Static`) — Riot static constants (queues, maps, game modes, seasons)
+- **Data Dragon** (`client.DataDragon`) — champions, items, profile icons, summoner spells, and current patch version/language metadata
+- **Static Data** (`client.Static`) — Riot static constants (queues, maps, game modes, game types, seasons)
 
 ## Example
 
@@ -34,10 +34,11 @@ import (
 	"fmt"
 	"log"
 
+	"github.com/sirupsen/logrus"
+
 	"github.com/KnutZuidema/golio"
 	"github.com/KnutZuidema/golio/api"
 	"github.com/KnutZuidema/golio/riot/lol"
-	"github.com/sirupsen/logrus"
 )
 
 func main() {

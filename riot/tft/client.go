@@ -1,4 +1,4 @@
-// Package tft allows you to interact with the Teamfight Tactics API
+// Package tft provides methods for accessing the Teamfight Tactics API.
 package tft
 
 import "github.com/KnutZuidema/golio/internal"

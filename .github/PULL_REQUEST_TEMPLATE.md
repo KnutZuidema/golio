@@ -13,7 +13,6 @@
 
 - [ ] `go build ./...`
 - [ ] `go vet ./...`
-- [ ] `go test -race ./...`
+- [ ] `go test -race -cover ./...`
 - [ ] `golangci-lint run`
-- [ ] `gofmt -l .`
 - [ ] New/updated endpoint tests use wire JSON and `mock.NewRecordingDoer` to assert request details
