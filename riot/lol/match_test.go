@@ -331,6 +331,260 @@ func TestMatchClient_Get(t *testing.T) {
 
 func TestMatchClient_GetTimeline(t *testing.T) {
 	t.Parallel()
+	killType := MatchEventTypeChampionKill
+	v5Frames := []*MatchFrame{{
+		Timestamp: 60000,
+		ParticipantFrames: map[string]*ParticipantFrame{
+			"1": {
+				ParticipantID:            1,
+				CurrentGold:              500,
+				TotalGold:                1200,
+				GoldPerSecond:            20,
+				Level:                    3,
+				XP:                       650,
+				MinionsKilled:            18,
+				JungleMinionsKilled:      4,
+				TimeEnemySpentControlled: 1500,
+				Position:                 &MatchPosition{X: 1200, Y: 3400},
+				ChampionStats: &ChampionStats{
+					AbilityHaste:         10,
+					AbilityPower:         25,
+					Armor:                38,
+					ArmorPen:             5,
+					ArmorPenPercent:      10,
+					AttackDamage:         72,
+					AttackSpeed:          105,
+					BonusArmorPenPercent: 15,
+					BonusMagicPenPercent: 20,
+					CCReduction:          5,
+					CooldownReduction:    10,
+					Health:               700,
+					HealthMax:            800,
+					HealthRegen:          15,
+					Lifesteal:            5,
+					MagicPen:             8,
+					MagicPenPercent:      12,
+					MagicResist:          34,
+					MovementSpeed:        345,
+					Omnivamp:             3,
+					PhysicalVamp:         2,
+					Power:                300,
+					PowerMax:             400,
+					PowerRegen:           18,
+					SpellVamp:            1,
+				},
+				DamageStats: &DamageStats{
+					MagicDamageDone:               1000,
+					MagicDamageDoneToChampions:    300,
+					MagicDamageTaken:              200,
+					PhysicalDamageDone:            2500,
+					PhysicalDamageDoneToChampions: 600,
+					PhysicalDamageTaken:           400,
+					TotalDamageDone:               3600,
+					TotalDamageDoneToChampions:    950,
+					TotalDamageTaken:              650,
+					TrueDamageDone:                100,
+					TrueDamageDoneToChampions:     50,
+					TrueDamageTaken:               50,
+				},
+			},
+		},
+		Events: []*MatchEvent{{
+			Type:                    &killType,
+			Timestamp:               59500,
+			RealTimestamp:           1700000059500,
+			ActualStartTime:         1700000000000,
+			KillerID:                1,
+			KillerTeamID:            100,
+			VictimID:                6,
+			AssistingParticipantIDs: []int{2},
+			Bounty:                  300,
+			ShutdownBounty:          150,
+			KillStreakLength:        2,
+			MultiKillLength:         1,
+			KillType:                "KILL_FIRST_BLOOD",
+			Level:                   3,
+			ItemID:                  1055,
+			CreatorID:               1,
+			FeatType:                1,
+			FeatValue:               3,
+			GameID:                  123456789,
+			GoldGain:                400,
+			Name:                    "Summoner1",
+			TransformType:           "SLAYER",
+			WinningTeam:             100,
+			Position:                &MatchPosition{X: 7000, Y: 7000},
+			VictimDamageDealt: []*MatchEventDamage{{
+				Basic:          true,
+				MagicDamage:    0,
+				Name:           "Lux",
+				ParticipantID:  6,
+				PhysicalDamage: 55,
+				SpellName:      "LuxBasicAttack",
+				SpellSlot:      -1,
+				TrueDamage:     0,
+				Type:           "OTHER",
+			}},
+			VictimDamageReceived: []*MatchEventDamage{{
+				Basic:          false,
+				MagicDamage:    120,
+				Name:           "Ahri",
+				ParticipantID:  1,
+				PhysicalDamage: 0,
+				SpellName:      "AhriQ",
+				SpellSlot:      0,
+				TrueDamage:     40,
+				Type:           "CHAMPION",
+			}},
+		}},
+	}}
+	const v5WireJSON = `{
+		"metadata": {
+			"dataVersion": "2",
+			"matchId": "EUW1_1",
+			"participants": ["puuid-1", "puuid-2"]
+		},
+		"info": {
+			"endOfGameResult": "GameComplete",
+			"frameInterval": 60000,
+			"gameId": 123456789,
+			"participants": [
+				{"participantId": 1, "puuid": "puuid-1"},
+				{"participantId": 2, "puuid": "puuid-2"}
+			],
+			"frames": [{
+				"timestamp": 60000,
+				"participantFrames": {
+					"1": {
+						"participantId": 1,
+						"currentGold": 500,
+						"totalGold": 1200,
+						"goldPerSecond": 20,
+						"level": 3,
+						"xp": 650,
+						"minionsKilled": 18,
+						"jungleMinionsKilled": 4,
+						"timeEnemySpentControlled": 1500,
+						"position": {"x": 1200, "y": 3400},
+						"championStats": {
+							"abilityHaste": 10,
+							"abilityPower": 25,
+							"armor": 38,
+							"armorPen": 5,
+							"armorPenPercent": 10,
+							"attackDamage": 72,
+							"attackSpeed": 105,
+							"bonusArmorPenPercent": 15,
+							"bonusMagicPenPercent": 20,
+							"ccReduction": 5,
+							"cooldownReduction": 10,
+							"health": 700,
+							"healthMax": 800,
+							"healthRegen": 15,
+							"lifesteal": 5,
+							"magicPen": 8,
+							"magicPenPercent": 12,
+							"magicResist": 34,
+							"movementSpeed": 345,
+							"omnivamp": 3,
+							"physicalVamp": 2,
+							"power": 300,
+							"powerMax": 400,
+							"powerRegen": 18,
+							"spellVamp": 1
+						},
+						"damageStats": {
+							"magicDamageDone": 1000,
+							"magicDamageDoneToChampions": 300,
+							"magicDamageTaken": 200,
+							"physicalDamageDone": 2500,
+							"physicalDamageDoneToChampions": 600,
+							"physicalDamageTaken": 400,
+							"totalDamageDone": 3600,
+							"totalDamageDoneToChampions": 950,
+							"totalDamageTaken": 650,
+							"trueDamageDone": 100,
+							"trueDamageDoneToChampions": 50,
+							"trueDamageTaken": 50
+						}
+					}
+				},
+				"events": [{
+					"type": "CHAMPION_KILL",
+					"timestamp": 59500,
+					"realTimestamp": 1700000059500,
+					"actualStartTime": 1700000000000,
+					"killerId": 1,
+					"killerTeamId": 100,
+					"victimId": 6,
+					"assistingParticipantIds": [2],
+					"bounty": 300,
+					"shutdownBounty": 150,
+					"killStreakLength": 2,
+					"multiKillLength": 1,
+					"killType": "KILL_FIRST_BLOOD",
+					"level": 3,
+					"itemId": 1055,
+					"creatorId": 1,
+					"featType": 1,
+					"featValue": 3,
+					"gameId": 123456789,
+					"goldGain": 400,
+					"name": "Summoner1",
+					"transformType": "SLAYER",
+					"winningTeam": 100,
+					"position": {"x": 7000, "y": 7000},
+					"victimDamageDealt": [{
+						"basic": true,
+						"magicDamage": 0,
+						"name": "Lux",
+						"participantId": 6,
+						"physicalDamage": 55,
+						"spellName": "LuxBasicAttack",
+						"spellSlot": -1,
+						"trueDamage": 0,
+						"type": "OTHER"
+					}],
+					"victimDamageReceived": [{
+						"basic": false,
+						"magicDamage": 120,
+						"name": "Ahri",
+						"participantId": 1,
+						"physicalDamage": 0,
+						"spellName": "AhriQ",
+						"spellSlot": 0,
+						"trueDamage": 40,
+						"type": "CHAMPION"
+					}]
+				}]
+			}]
+		}
+	}`
+	legacyFrames := []*MatchFrame{{
+		Timestamp: 60000,
+		ParticipantFrames: map[string]*ParticipantFrame{
+			"1": {
+				ParticipantID: 1,
+				TotalGold:     500,
+				Level:         1,
+				Position:      &MatchPosition{X: 100, Y: 200},
+			},
+		},
+	}}
+	const legacyWireJSON = `{
+		"frameInterval": 60000,
+		"frames": [{
+			"timestamp": 60000,
+			"participantFrames": {
+				"1": {
+					"participantId": 1,
+					"totalGold": 500,
+					"level": 1,
+					"position": {"x": 100, "y": 200}
+				}
+			}
+		}]
+	}`
 	tests := []struct {
 		name    string
 		want    *MatchTimeline
@@ -341,6 +595,51 @@ func TestMatchClient_GetTimeline(t *testing.T) {
 			name: "get response",
 			want: &MatchTimeline{},
 			doer: mock.NewJSONMockDoer(MatchTimeline{}, 200),
+		},
+		{
+			name: "decodes v5 timeline and mirrors deprecated fields",
+			want: &MatchTimeline{
+				Metadata: &MatchMetadata{
+					DataVersion:  "2",
+					MatchID:      "EUW1_1",
+					Participants: []string{"puuid-1", "puuid-2"},
+				},
+				Info: &MatchTimelineInfo{
+					EndOfGameResult: "GameComplete",
+					FrameInterval:   60000,
+					GameID:          123456789,
+					Participants: []*MatchTimelineParticipant{
+						{ParticipantID: 1, PUUID: "puuid-1"},
+						{ParticipantID: 2, PUUID: "puuid-2"},
+					},
+					Frames: v5Frames,
+				},
+				Frames:   v5Frames,
+				Interval: 60000,
+			},
+			doer: &mock.Doer{
+				Custom: func(_ *http.Request) (*http.Response, error) {
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Body:       io.NopCloser(strings.NewReader(v5WireJSON)),
+					}, nil
+				},
+			},
+		},
+		{
+			name: "decodes legacy v4 top-level timeline",
+			want: &MatchTimeline{
+				Frames:   legacyFrames,
+				Interval: 60000,
+			},
+			doer: &mock.Doer{
+				Custom: func(_ *http.Request) (*http.Response, error) {
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Body:       io.NopCloser(strings.NewReader(legacyWireJSON)),
+					}, nil
+				},
+			},
 		},
 		{
 			name:    "not found",
