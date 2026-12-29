@@ -5,7 +5,7 @@ import "github.com/KnutZuidema/golio/api"
 const (
 	endpointBase                  = "/val"
 	endpointContentBase           = endpointBase + "/content/v1"
-	endPointGetContent            = endpointContentBase + "/contents?%s"
+	endPointGetContent            = endpointContentBase + "/contents"
 	endpointStatusBase            = endpointBase + "/status/v1"
 	endpointGetPlatformData       = endpointStatusBase + "/platform-data"
 	endpointRankedBase            = endpointBase + "/ranked/v1"
