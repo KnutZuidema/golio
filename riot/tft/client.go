@@ -1,9 +1,9 @@
-// Package tft allows you to interact with the Teamfight Tactics API
+// Package tft provides methods for accessing the Teamfight Tactics API.
 package tft
 
 import "github.com/KnutZuidema/golio/internal"
 
-// Client pools all methods for endpoints of the League of Legends TFT API.
+// Client pools all methods for endpoints of the Teamfight Tactics API.
 type Client struct {
 	Spectator *SpectatorClient
 	League    *LeagueClient
@@ -12,7 +12,7 @@ type Client struct {
 	Summoner  *SummonerClient
 }
 
-// NewClient returns a new instance of a League of Legends TFT client.
+// NewClient returns a new instance of a Teamfight Tactics client.
 func NewClient(base *internal.Client) *Client {
 	return &Client{
 		Spectator: &SpectatorClient{c: base},

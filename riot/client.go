@@ -1,5 +1,5 @@
-// Package riot provides methods for accessing the Riot API for League of Legends.
-// This includes dynamic data like the current game a summoner is in or their ranked standing.
+// Package riot provides clients for accessing the Riot Games APIs, including Account,
+// League of Legends, Legends of Runeterra, Teamfight Tactics, and Valorant.
 package riot
 
 import (
