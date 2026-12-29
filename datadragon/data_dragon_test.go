@@ -847,6 +847,38 @@ func Test_versionGreaterThan(t *testing.T) {
 			},
 			want: false,
 		},
+		{
+			name: "longer first with non-zero trailing segment",
+			args: args{
+				v1: "7.23.1",
+				v2: "7.23",
+			},
+			want: true,
+		},
+		{
+			name: "longer second with non-zero trailing segment",
+			args: args{
+				v1: "7.23",
+				v2: "7.23.1",
+			},
+			want: false,
+		},
+		{
+			name: "longer first with zero trailing segment",
+			args: args{
+				v1: "7.23.0",
+				v2: "7.23",
+			},
+			want: false,
+		},
+		{
+			name: "longer second with zero trailing segment",
+			args: args{
+				v1: "7.23",
+				v2: "7.23.0",
+			},
+			want: false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(
@@ -857,6 +889,13 @@ func Test_versionGreaterThan(t *testing.T) {
 			},
 		)
 	}
+}
+
+type dataDragonResponse struct {
+	Type    string
+	Format  string
+	Version string
+	Data    interface{}
 }
 
 func dataDragonResponseDoer(object interface{}) internal.Doer {

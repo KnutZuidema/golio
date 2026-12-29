@@ -451,14 +451,21 @@ func (c *Client) newRequest(format dataDragonURL, endpoint string) (*http.Reques
 func versionGreaterThan(v1, v2 string) bool {
 	v1Split := strings.Split(v1, ".")
 	v2Split := strings.Split(v2, ".")
-	for i := 0; i < len(v1Split) && i < len(v2Split); i++ {
-		int1, err := strconv.Atoi(v1Split[i])
-		if err != nil {
-			return false
+	maxLen := max(len(v1Split), len(v2Split))
+	for i := 0; i < maxLen; i++ {
+		var int1, int2 int
+		var err error
+		if i < len(v1Split) {
+			int1, err = strconv.Atoi(v1Split[i])
+			if err != nil {
+				return false
+			}
 		}
-		int2, err := strconv.Atoi(v2Split[i])
-		if err != nil {
-			return false
+		if i < len(v2Split) {
+			int2, err = strconv.Atoi(v2Split[i])
+			if err != nil {
+				return false
+			}
 		}
 		if int1 > int2 {
 			return true
@@ -468,11 +475,4 @@ func versionGreaterThan(v1, v2 string) bool {
 		}
 	}
 	return false
-}
-
-type dataDragonResponse struct {
-	Type    string
-	Format  string
-	Version string
-	Data    interface{}
 }
