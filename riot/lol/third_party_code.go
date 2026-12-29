@@ -10,6 +10,8 @@ import (
 
 // ThirdPartyCodeClient provides methods for the third party code endpoints of the
 // League of Legends API.
+//
+// Deprecated: The platform/v3 third-party-code endpoint is deprecated by Riot.
 type ThirdPartyCodeClient struct {
 	c *internal.Client
 }

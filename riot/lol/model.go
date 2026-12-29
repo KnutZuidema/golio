@@ -807,6 +807,49 @@ type StatusTranslation struct {
 	UpdatedAt string `json:"updated_at"`
 }
 
+// PlatformData contains platform status data returned by the status/v4 API.
+type PlatformData struct {
+	ID           string           `json:"id"`
+	Name         string           `json:"name"`
+	Locales      []string         `json:"locales"`
+	Maintenances []PlatformStatus `json:"maintenances"`
+	Incidents    []PlatformStatus `json:"incidents"`
+}
+
+// PlatformStatus represents a maintenance or incident entry in status/v4 responses.
+type PlatformStatus struct {
+	ID int `json:"id"`
+	// Legal values: scheduled, in_progress, complete.
+	MaintenanceStatus string `json:"maintenance_status"`
+	// Legal values: info, warning, critical.
+	IncidentSeverity string            `json:"incident_severity"`
+	Titles           []PlatformContent `json:"titles"`
+	Updates          []UpdateContent   `json:"updates"`
+	CreatedAt        string            `json:"created_at"`
+	ArchiveAt        string            `json:"archive_at"`
+	UpdatedAt        string            `json:"updated_at"`
+	// Legal values: windows, macos, android, ios, ps4, xbone, switch.
+	Platforms []string `json:"platforms"`
+}
+
+// PlatformContent holds localized status title or message text.
+type PlatformContent struct {
+	Locale  string `json:"locale"`
+	Content string `json:"content"`
+}
+
+// UpdateContent represents an update entry for a maintenance or incident.
+type UpdateContent struct {
+	ID      int    `json:"id"`
+	Author  string `json:"author"`
+	Publish bool   `json:"publish"`
+	// Legal values: riotclient, riotstatus, game.
+	PublishLocations []string          `json:"publish_locations"`
+	Translations     []PlatformContent `json:"translations"`
+	CreatedAt        string            `json:"created_at"`
+	UpdatedAt        string            `json:"updated_at"`
+}
+
 // Summoner represents a summoner with several related IDs
 type Summoner struct {
 	ProfileIconID int    `json:"profileIconId"`
