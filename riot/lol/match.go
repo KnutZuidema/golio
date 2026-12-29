@@ -87,18 +87,15 @@ func (m *MatchClient) ListStream(puuid string, options ...*MatchListOptions) <-c
 	logger := m.logger().WithField("method", "ListStream")
 	cMatches := make(chan MatchStreamValue, 100)
 
-	// Copy the input options to prevent caller modification while streaming
-	opts := make([]*MatchListOptions, len(options))
-	for i, o := range options {
-		if o == nil {
-			continue
-		}
-		newOpt := *o
-		if o.Queue != nil {
-			queue := *o.Queue
+	// Copy the first input option (the only one List inspects) to prevent caller modification while streaming.
+	var opts []*MatchListOptions
+	if len(options) > 0 && options[0] != nil {
+		newOpt := *options[0]
+		if options[0].Queue != nil {
+			queue := *options[0].Queue
 			newOpt.Queue = &queue
 		}
-		opts[i] = &newOpt
+		opts = []*MatchListOptions{&newOpt}
 	}
 	go func() {
 		defer close(cMatches)

@@ -119,7 +119,7 @@ func TestMatchClient_ListStream(t *testing.T) {
 			wantQ:     "count=100&start=0",
 		},
 		{
-			name: "multiple options read each entry",
+			name: "nil first queue with second option does not panic or bleed",
 			makeOpts: func() []*MatchListOptions {
 				secondQueue := 450
 				return []*MatchListOptions{
@@ -129,6 +129,18 @@ func TestMatchClient_ListStream(t *testing.T) {
 			},
 			wantCount: 100,
 			wantQ:     "count=100&start=0&type=ranked",
+		},
+		{
+			name: "nil first option does not shift second option into slot 0",
+			makeOpts: func() []*MatchListOptions {
+				secondQueue := 450
+				return []*MatchListOptions{
+					nil,
+					{Queue: &secondQueue, Type: "aram"},
+				}
+			},
+			wantCount: 100,
+			wantQ:     "count=100&start=0",
 		},
 		{
 			name:      "no options",
@@ -171,19 +183,35 @@ func TestMatchClient_ListStream(t *testing.T) {
 				recorder := mock.NewRecordingDoer(doer)
 				client := internal.NewClient(api.RegionEuropeWest, "API_KEY", recorder, logrus.StandardLogger())
 				opts := tt.makeOpts()
-				var origQueuePtr *int
-				if len(opts) > 0 && opts[0] != nil {
-					origQueuePtr = opts[0].Queue
+				origQueuePtrs := make([]*int, len(opts))
+				origQueueVals := make([]int, len(opts))
+				origTypes := make([]string, len(opts))
+				for i, o := range opts {
+					if o == nil {
+						continue
+					}
+					origQueuePtrs[i] = o.Queue
+					if o.Queue != nil {
+						origQueueVals[i] = *o.Queue
+					}
+					origTypes[i] = o.Type
 				}
 
 				got := (&MatchClient{c: client}).ListStream("puuid-1", opts...)
-				if len(opts) > 0 && opts[0] != nil {
-					// Pointer identity on the caller's struct must not change.
-					assert.Same(t, origQueuePtr, opts[0].Queue)
+				for i, o := range opts {
+					if o == nil {
+						continue
+					}
+					// Caller option structs and Queue pointers must remain untouched.
+					assert.Same(t, origQueuePtrs[i], o.Queue)
+					if o.Queue != nil {
+						assert.Equal(t, origQueueVals[i], *o.Queue)
+					}
+					assert.Equal(t, origTypes[i], o.Type)
 					// Mutate caller options after ListStream returns to verify isolation under -race.
-					opts[0].Type = "mutated"
-					if opts[0].Queue != nil {
-						*opts[0].Queue = 999
+					o.Type = "mutated"
+					if o.Queue != nil {
+						*o.Queue = 999
 					}
 				}
 
