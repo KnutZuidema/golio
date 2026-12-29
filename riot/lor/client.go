@@ -1,3 +1,4 @@
+// Package lor provides methods for accessing the Legends of Runeterra API.
 package lor
 
 import "github.com/KnutZuidema/golio/internal"

@@ -1,3 +1,4 @@
+// Package val provides methods for accessing the Valorant API.
 package val
 
 import "github.com/KnutZuidema/golio/internal"
@@ -10,7 +11,7 @@ type Client struct {
 	Match   *MatchClient
 }
 
-// NewClient returns a new instance of a League of Legends client.
+// NewClient returns a new instance of a Valorant client.
 func NewClient(base *internal.Client) *Client {
 	return &Client{
 		Content: &ContentClient{c: base},

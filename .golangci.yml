@@ -29,7 +29,7 @@ linters:
         text: "SA9004"
 
       # Legacy files missing package/exported doc comments and Go initialism naming.
-      - path: ^(internal/client|riot/account/account|riot/lol/challenges|riot/lor/client|riot/val/client)\.go$
+      - path: ^(internal/client|riot/lol/challenges)\.go$
         linters:
           - revive
         text: "^package-comments:"
