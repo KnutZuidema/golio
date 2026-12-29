@@ -9,24 +9,21 @@ linters:
     - revive
     - staticcheck
     - unused
+    # - bodyclose # enabled in #84 once response body leaks are fixed
   settings:
     govet:
       enable:
         - shadow
   exclusions:
     rules:
-      # Test files routinely ignore returned errors from helpers and declare
-      # unused parameters in stub callbacks/handlers.
-      - path: _test\.go
-        linters:
-          - errcheck
-      - path: _test\.go
+      # Legacy test files declare unused parameters in stub callbacks/handlers.
+      - path: ^(datadragon/data_dragon|internal/client|internal/mock/mock_doer|internal/sync|static/static_data)_test\.go$
         linters:
           - revive
         text: "unused-parameter:"
 
       # Preserve untyped string constants to avoid breaking v1 callers.
-      - path: datadragon/constants\.go
+      - path: ^datadragon/constants\.go$
         linters:
           - staticcheck
         text: "SA9004"
