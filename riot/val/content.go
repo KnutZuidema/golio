@@ -1,7 +1,7 @@
 package val
 
 import (
-	"fmt"
+	"net/url"
 
 	log "github.com/sirupsen/logrus"
 
@@ -18,7 +18,7 @@ func (cc *ContentClient) GetContent(locale Locale) (*ContentInfo, error) {
 	logger := cc.logger().WithField("method", "GetContent")
 	endpoint := endPointGetContent
 	if locale != "" {
-		endpoint = fmt.Sprintf("%s?locale=%s", endPointGetContent, locale)
+		endpoint = endPointGetContent + "?locale=" + url.QueryEscape(string(locale))
 	}
 	var contents *ContentInfo
 	if err := cc.c.GetInto(endpoint, &contents); err != nil {

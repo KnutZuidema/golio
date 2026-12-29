@@ -39,6 +39,13 @@ func TestContentClient_GetContent(t *testing.T) {
 			doer:      mock.NewJSONMockDoer(ContentInfo{}, 200),
 		},
 		{
+			name:      "locale query value is escaped",
+			locale:    Locale("en-US&foo=bar"),
+			wantQuery: "locale=en-US%26foo%3Dbar",
+			want:      &ContentInfo{},
+			doer:      mock.NewJSONMockDoer(ContentInfo{}, 200),
+		},
+		{
 			name:      "not found",
 			locale:    LocaleTurkish,
 			wantQuery: "locale=tr-TR",
