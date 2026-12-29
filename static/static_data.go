@@ -4,6 +4,7 @@ package static
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"sync"
@@ -178,6 +179,9 @@ func (c *Client) getInto(endpoint string, target interface{}) error {
 			}
 		}
 		return apiErr
+	}
+	if resp.Body == nil {
+		return fmt.Errorf("no response body")
 	}
 	return json.NewDecoder(resp.Body).Decode(target)
 }

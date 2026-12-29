@@ -465,6 +465,12 @@ func TestClient_getInto(t *testing.T) {
 			doer:    mock.NewJSONMockDoer(0, 200),
 			wantErr: true,
 		},
+		{
+			name:    "nil response body",
+			target:  &[]Season{},
+			doer:    mock.NewStatusMockDoer(200),
+			wantErr: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(
