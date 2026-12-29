@@ -18,7 +18,7 @@ go test -race -cover ./...
 golangci-lint run
 ```
 
-To auto-format files, run `golangci-lint fmt`. If your system Go is newer than the Go version used to build `golangci-lint`, pin the toolchain to match CI (e.g., `GOTOOLCHAIN=go1.25 golangci-lint run`).
+To auto-format files, run `golangci-lint fmt`. If your system Go is newer than the Go version used to build `golangci-lint`, pin a matching patch toolchain (e.g., `GOTOOLCHAIN=go1.25.0 golangci-lint run`, matching the Go version from `golangci-lint --version`).
 
 ## Backwards Compatibility (`v1.x`)
 
