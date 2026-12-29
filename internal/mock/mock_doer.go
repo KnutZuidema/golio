@@ -99,36 +99,32 @@ func NewHeaderMockDoer(code int, headers http.Header) *Doer {
 	}
 }
 
-// Do returns the set HTTP response attribute after waiting for the specified amount of time
-// if a custom function is specified it is used instead
+// Do returns a snapshot of the set HTTP response after waiting for the specified amount of time.
+// If a custom function is specified it is used instead.
 func (d *Doer) Do(r *http.Request) (*http.Response, error) {
 	d.mu.Lock()
-	custom := d.Custom
+	if d.Custom != nil {
+		custom := d.Custom
+		d.mu.Unlock()
+		return custom(r)
+	}
 	wait := d.ResponseTime
-	var respCopy http.Response
-	hasBody := d.ResponseBody != nil
-	if hasBody {
-		respCopy = d.Response
-		if d.Response.Header != nil {
-			respCopy.Header = d.Response.Header.Clone()
-		}
+	respCopy := d.Response
+	if d.Response.Header != nil {
+		respCopy.Header = d.Response.Header.Clone()
+	}
+	if d.ResponseBody != nil {
 		content := make([]byte, len(d.ResponseBody.Content))
 		copy(content, d.ResponseBody.Content)
 		respCopy.Body = &ResponseBody{Content: content}
 	}
 	d.mu.Unlock()
 
-	if custom != nil {
-		return custom(r)
-	}
 	if wait > 0 {
 		timer := time.NewTimer(wait)
 		<-timer.C
 	}
-	if hasBody {
-		return &respCopy, nil
-	}
-	return &d.Response, nil
+	return &respCopy, nil
 }
 
 // FailJSONEncoding is a type that will return an error when trying to encode using the json package

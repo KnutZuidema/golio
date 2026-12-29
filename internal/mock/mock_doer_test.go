@@ -173,8 +173,8 @@ func TestDoer_Do(t *testing.T) {
 			if tt.custom != nil && got == nil {
 				t.Error("custom function returned nil")
 				return
-			} else if tt.custom == nil && got != &d.Response {
-				t.Errorf("Doer.Do() = %v, want %v", got, d.Response)
+			} else if tt.custom == nil && (got == nil || got.StatusCode != d.Response.StatusCode) {
+				t.Errorf("Doer.Do() = %v, want status %d", got, d.Response.StatusCode)
 			}
 		})
 	}
@@ -345,6 +345,30 @@ func TestMockDoers_ConcurrentSafety(t *testing.T) {
 				if out["k"] != "v" {
 					t.Errorf("unexpected body: %v", out)
 				}
+			}()
+		}
+		wg.Wait()
+	})
+
+	t.Run("header doer isolation", func(t *testing.T) {
+		doer := NewHeaderMockDoer(http.StatusTooManyRequests, http.Header{"Retry-After": []string{"1"}})
+		var wg sync.WaitGroup
+		for i := 0; i < workers; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				resp, err := doer.Do(nil)
+				if err != nil {
+					t.Errorf("unexpected error: %v", err)
+					return
+				}
+				if resp.Body != nil {
+					_ = resp.Body.Close()
+				}
+				if got := resp.Header.Get("Retry-After"); got != "1" {
+					t.Errorf("expected Retry-After=1, got %q", got)
+				}
+				resp.Header.Set("Retry-After", "999")
 			}()
 		}
 		wg.Wait()
