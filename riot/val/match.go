@@ -20,7 +20,6 @@ func (cc *MatchClient) GetMatchByID(matchID string) (*Match, error) {
 	var match *Match
 	if err := cc.c.GetInto(fmt.Sprintf(url, matchID), &match); err != nil {
 		logger.Debug(err)
-		fmt.Println(err)
 		return nil, err
 	}
 	return match, nil
@@ -33,7 +32,6 @@ func (cc *MatchClient) GetMatchListByPUUID(puuid string) (*MatchList, error) {
 	var matchList *MatchList
 	if err := cc.c.GetInto(fmt.Sprintf(url, puuid), &matchList); err != nil {
 		logger.Debug(err)
-		fmt.Println(err)
 		return nil, err
 	}
 	return matchList, nil
@@ -46,7 +44,6 @@ func (cc *MatchClient) GetRecentMatchesByQueue(queue string) (*RecentMatches, er
 	var recentMatches *RecentMatches
 	if err := cc.c.GetInto(fmt.Sprintf(url, queue), &recentMatches); err != nil {
 		logger.Debug(err)
-		fmt.Println(err)
 		return nil, err
 	}
 	return recentMatches, nil

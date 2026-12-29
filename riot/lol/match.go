@@ -6,7 +6,6 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/KnutZuidema/golio/api"
 	"github.com/KnutZuidema/golio/internal"
 )
 
@@ -51,10 +50,8 @@ func (mo *MatchListOptions) buildParam() string {
 // Get returns a match specified by its ID
 func (m *MatchClient) Get(id string) (*Match, error) {
 	logger := m.logger().WithField("method", "Get")
-	c := *m.c                                          // copy client
-	c.Region = api.Region(api.RegionToRoute[c.Region]) // Match v5 uses a route instead of a region
 	var match *Match
-	if err := c.GetInto(fmt.Sprintf(endpointGetMatch, id), &match); err != nil {
+	if err := m.c.Regional().GetInto(fmt.Sprintf(endpointGetMatch, id), &match); err != nil {
 		logger.Debug(err)
 		return nil, err
 	}
@@ -66,14 +63,12 @@ func (m *MatchClient) List(puuid string, start, count int, options ...*MatchList
 	[]string, error,
 ) {
 	logger := m.logger().WithField("method", "List")
-	c := *m.c                                          // copy client
-	c.Region = api.Region(api.RegionToRoute[c.Region]) // Match v5 uses a route instead of a region
 	var matches []string
 	endpoint := fmt.Sprintf(endpointGetMatchIDs, puuid, start, count)
-	if len(options) != 0 {
+	if len(options) != 0 && options[0] != nil {
 		endpoint += options[0].buildParam()
 	}
-	if err := c.GetInto(endpoint, &matches); err != nil {
+	if err := m.c.Regional().GetInto(endpoint, &matches); err != nil {
 		logger.Debug(err)
 		return nil, err
 	}
@@ -92,20 +87,15 @@ func (m *MatchClient) ListStream(puuid string, options ...*MatchListOptions) <-c
 	logger := m.logger().WithField("method", "ListStream")
 	cMatches := make(chan MatchStreamValue, 100)
 
-	// Copy the input options to prevent caller modification while streaming
-	opts := make([]*MatchListOptions, 0)
-	for _, o := range options {
-		// Copy the value in case the caller modifies it after we return
-		queue := *options[0].Queue
-		// Shallow copy the other values
-		newOpt := *o
-		newOpt.Queue = &queue
-		opts = append(opts, &newOpt)
-	}
-	if len(options) != 0 && options[0].Queue != nil {
-		// Copy the value in case the caller modifies it after we return
-		queue := *options[0].Queue
-		options[0].Queue = &queue
+	// Copy the first input option (the only one List inspects) to prevent caller modification while streaming.
+	var opts []*MatchListOptions
+	if len(options) > 0 && options[0] != nil {
+		newOpt := *options[0]
+		if options[0].Queue != nil {
+			queue := *options[0].Queue
+			newOpt.Queue = &queue
+		}
+		opts = []*MatchListOptions{&newOpt}
 	}
 	go func() {
 		defer close(cMatches)
@@ -135,7 +125,7 @@ func (m *MatchClient) ListStream(puuid string, options ...*MatchListOptions) <-c
 func (m *MatchClient) GetTimeline(id string) (*MatchTimeline, error) {
 	logger := m.logger().WithField("method", "GetTimeline")
 	var timeline MatchTimeline
-	if err := m.c.GetInto(fmt.Sprintf(endpointGetMatchTimeline, id), &timeline); err != nil {
+	if err := m.c.Regional().GetInto(fmt.Sprintf(endpointGetMatchTimeline, id), &timeline); err != nil {
 		logger.Debug(err)
 		return nil, err
 	}

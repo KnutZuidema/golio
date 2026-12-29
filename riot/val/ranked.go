@@ -27,7 +27,6 @@ func (cc *RankedClient) GetLeaderboardByActID(actID string, startIndex, size int
 		fmt.Sprintf(endpointGetLeaderboardByActID+"?size=%d&startIndex=%d", actID, size, startIndex), &leaderboard,
 	); err != nil {
 		logger.Debug(err)
-		fmt.Println(err)
 		return nil, err
 	}
 	return leaderboard, nil

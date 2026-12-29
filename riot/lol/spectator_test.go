@@ -36,12 +36,20 @@ func TestSpectatorClient_ListFeatured(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				client := internal.NewClient(api.RegionEuropeWest, "API_KEY", tt.doer, logrus.StandardLogger())
+				recorder := mock.NewRecordingDoer(tt.doer)
+				client := internal.NewClient(api.RegionEuropeWest, "API_KEY", recorder, logrus.StandardLogger())
 				got, err := (&SpectatorClient{c: client}).ListFeatured()
 				require.Equal(t, err, tt.wantErr, fmt.Sprintf("want err %v, got %v", tt.wantErr, err))
 				if tt.wantErr == nil {
-					assert.Equal(t, got, tt.want)
+					assert.Equal(t, tt.want, got)
 				}
+				req, ok := recorder.LastRequest()
+				require.True(t, ok)
+				assert.Equal(t, http.MethodGet, req.Method)
+				assert.Equal(t, "euw1.api.riotgames.com", req.URL.Host)
+				assert.Equal(t, "/lol/spectator/v5/featured-games", req.URL.Path)
+				assert.Empty(t, req.URL.RawQuery)
+				assert.Equal(t, "API_KEY", req.Header.Get("X-Riot-Token"))
 			},
 		)
 	}
@@ -69,12 +77,20 @@ func TestSpectatorClient_GetCurrent(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				client := internal.NewClient(api.RegionEuropeWest, "API_KEY", tt.doer, logrus.StandardLogger())
-				got, err := (&SpectatorClient{c: client}).GetCurrent("id")
+				recorder := mock.NewRecordingDoer(tt.doer)
+				client := internal.NewClient(api.RegionEuropeWest, "API_KEY", recorder, logrus.StandardLogger())
+				got, err := (&SpectatorClient{c: client}).GetCurrent("test-puuid")
 				require.Equal(t, err, tt.wantErr, fmt.Sprintf("want err %v, got %v", tt.wantErr, err))
 				if tt.wantErr == nil {
-					assert.Equal(t, got, tt.want)
+					assert.Equal(t, tt.want, got)
 				}
+				req, ok := recorder.LastRequest()
+				require.True(t, ok)
+				assert.Equal(t, http.MethodGet, req.Method)
+				assert.Equal(t, "euw1.api.riotgames.com", req.URL.Host)
+				assert.Equal(t, "/lol/spectator/v5/active-games/by-puuid/test-puuid", req.URL.Path)
+				assert.Empty(t, req.URL.RawQuery)
+				assert.Equal(t, "API_KEY", req.Header.Get("X-Riot-Token"))
 			},
 		)
 	}

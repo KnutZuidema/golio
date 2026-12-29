@@ -45,6 +45,23 @@ func NewClient(region api.Region, key string, client Doer, logger log.FieldLogge
 	}
 }
 
+// WithRoute returns a shallow copy of the client targeting the given route without mutating c.
+func (c *Client) WithRoute(route api.Route) *Client {
+	cp := *c
+	cp.Region = api.Region(route)
+	return &cp
+}
+
+// Regional returns a shallow copy of the client routed via api.RegionToRoute without mutating c.
+// If c.Region has no mapped route (for example, it is already a route), the copy retains c.Region.
+func (c *Client) Regional() *Client {
+	if route, ok := api.RegionToRoute[c.Region]; ok {
+		return c.WithRoute(route)
+	}
+	cp := *c
+	return &cp
+}
+
 // GetInto processes a GET request and saves the response body into the given target.
 func (c *Client) GetInto(endpoint string, target interface{}, reqOptions ...RequestOption) error {
 	logger := c.Logger().WithFields(

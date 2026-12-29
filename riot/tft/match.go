@@ -2,7 +2,6 @@ package tft
 
 import (
 	"fmt"
-	"github.com/KnutZuidema/golio/api"
 	"github.com/KnutZuidema/golio/internal"
 	log "github.com/sirupsen/logrus"
 )
@@ -15,10 +14,9 @@ type MatchClient struct {
 // GetMatchesByPUUID returns a list of match ids by PUUID
 func (mc *MatchClient) GetMatchesByPUUID(puuid string) ([]string, error) {
 	logger := mc.logger().WithField("method", "GetMatchesByPUUID")
-	mc.c.Region = api.Region(api.RegionToRoute[mc.c.Region])
 	url := fmt.Sprintf(endpointMatchesByPUUID, puuid)
 	var out []string
-	if err := mc.c.GetInto(url, &out); err != nil {
+	if err := mc.c.Regional().GetInto(url, &out); err != nil {
 		logger.Debug(err)
 		return nil, err
 	}
@@ -26,12 +24,11 @@ func (mc *MatchClient) GetMatchesByPUUID(puuid string) ([]string, error) {
 }
 
 // GetMatchByMatchID returns a match by matchID
-func (mc *MatchClient) GetMatchByMatchID(matchId string) (*Match, error) {
+func (mc *MatchClient) GetMatchByMatchID(matchID string) (*Match, error) {
 	logger := mc.logger().WithField("method", "GetMatchByMatchID")
-	mc.c.Region = api.Region(api.RegionToRoute[mc.c.Region])
-	url := fmt.Sprintf(endpointMatchByMatchID, matchId)
+	url := fmt.Sprintf(endpointMatchByMatchID, matchID)
 	var out *Match
-	if err := mc.c.GetInto(url, &out); err != nil {
+	if err := mc.c.Regional().GetInto(url, &out); err != nil {
 		logger.Debug(err)
 		return nil, err
 	}

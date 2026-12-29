@@ -5,7 +5,6 @@ import (
 
 	log "github.com/sirupsen/logrus"
 
-	"github.com/KnutZuidema/golio/api"
 	"github.com/KnutZuidema/golio/internal"
 )
 
@@ -24,13 +23,12 @@ func (t *TournamentClient) CreateCodes(id, count int, params *TournamentCodePara
 			"stub":   stub,
 		},
 	)
-	t.c.Region = api.Region(api.RegionToRoute[t.c.Region])
 	endpoint := endpointCreateTournamentCodes
 	if stub {
 		endpoint = endpointCreateStubTournamentCodes
 	}
 	var codes []string
-	if err := t.c.PostInto(fmt.Sprintf(endpoint, count, id), params, &codes); err != nil {
+	if err := t.c.Regional().PostInto(fmt.Sprintf(endpoint, count, id), params, &codes); err != nil {
 		logger.Debug(err)
 		return nil, err
 	}
@@ -46,13 +44,12 @@ func (t *TournamentClient) ListLobbyEvents(code string, useStub bool) (*LobbyEve
 			"stub":   useStub,
 		},
 	)
-	t.c.Region = api.Region(api.RegionToRoute[t.c.Region])
 	endpoint := endpointGetLobbyEvents
 	if useStub {
 		endpoint = endpointGetStubLobbyEvents
 	}
 	var events LobbyEventList
-	if err := t.c.GetInto(fmt.Sprintf(endpoint, code), &events); err != nil {
+	if err := t.c.Regional().GetInto(fmt.Sprintf(endpoint, code), &events); err != nil {
 		logger.Debug(err)
 		return nil, err
 	}
@@ -69,13 +66,12 @@ func (t *TournamentClient) CreateProvider(parameters *ProviderRegistrationParame
 			"stub":   useStub,
 		},
 	)
-	t.c.Region = api.Region(api.RegionToRoute[t.c.Region])
 	endpoint := endpointCreateTournamentProvider
 	if useStub {
 		endpoint = endpointCreateStubTournamentProvider
 	}
 	var id int
-	if err := t.c.PostInto(endpoint, parameters, &id); err != nil {
+	if err := t.c.Regional().PostInto(endpoint, parameters, &id); err != nil {
 		logger.Debug(err)
 		return 0, err
 	}
@@ -92,13 +88,12 @@ func (t *TournamentClient) Create(parameters *TournamentRegistrationParameters, 
 			"stub":   useStub,
 		},
 	)
-	t.c.Region = api.Region(api.RegionToRoute[t.c.Region])
 	endpoint := endpointCreateTournament
 	if useStub {
 		endpoint = endpointCreateStubTournament
 	}
 	var id int
-	if err := t.c.PostInto(endpoint, parameters, &id); err != nil {
+	if err := t.c.Regional().PostInto(endpoint, parameters, &id); err != nil {
 		logger.Debug(err)
 		return 0, err
 	}
@@ -113,7 +108,7 @@ func (t *TournamentClient) Get(code string) (*Tournament, error) {
 		},
 	)
 	var tournament Tournament
-	if err := t.c.GetInto(fmt.Sprintf(endpointGetTournament, code), &tournament); err != nil {
+	if err := t.c.Regional().GetInto(fmt.Sprintf(endpointGetTournament, code), &tournament); err != nil {
 		logger.Debug(err)
 		return nil, err
 	}
@@ -127,8 +122,7 @@ func (t *TournamentClient) Update(code string, parameters TournamentUpdateParame
 			"method": "Update",
 		},
 	)
-	t.c.Region = api.Region(api.RegionToRoute[t.c.Region])
-	if err := t.c.Put(fmt.Sprintf(endpointUpdateTournament, code), parameters); err != nil {
+	if err := t.c.Regional().Put(fmt.Sprintf(endpointUpdateTournament, code), parameters); err != nil {
 		logger.Debug(err)
 		return err
 	}
