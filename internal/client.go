@@ -162,17 +162,14 @@ func (c *Client) DoRequest(method, endpoint string, body io.Reader, reqOptions [
 			return nil, err
 		}
 	}
-	newBodyReader := func() io.Reader {
-		if bodyBytes == nil {
-			return nil
-		}
-		return bytes.NewReader(bodyBytes)
-	}
-
 	serviceUnavailableRetried := false
 	rateLimitRetries := 0
 	for {
-		request, err := c.NewRequest(method, endpoint, newBodyReader(), reqOptions...)
+		var bodyReader io.Reader
+		if bodyBytes != nil {
+			bodyReader = bytes.NewReader(bodyBytes)
+		}
+		request, err := c.NewRequest(method, endpoint, bodyReader, reqOptions...)
 		if err != nil {
 			logger.Debug(err)
 			return nil, err
