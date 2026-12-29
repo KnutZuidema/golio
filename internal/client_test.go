@@ -538,3 +538,49 @@ func TestClient_NewRequestURLEscaping(t *testing.T) {
 		})
 	}
 }
+
+func TestClient_WithRouteAndRegionalAreImmutable(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		region     api.Region
+		wantRegion api.Region
+	}{
+		{
+			name:       "platform region maps to route",
+			region:     api.RegionEuropeWest,
+			wantRegion: api.Region(api.RouteEurope),
+		},
+		{
+			name:       "pbe maps to americas",
+			region:     api.RegionPBE,
+			wantRegion: api.Region(api.RouteAmericas),
+		},
+		{
+			name:       "sea platform maps to sea route",
+			region:     api.RegionSouthEastAsia,
+			wantRegion: api.Region(api.RouteSEA),
+		},
+		{
+			name:       "already routed value is retained",
+			region:     api.Region(api.RouteAsia),
+			wantRegion: api.Region(api.RouteAsia),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			base := NewClient(tt.region, "KEY", mock.NewStatusMockDoer(200), logrus.StandardLogger())
+
+			regional := base.Regional()
+			assert.NotSame(t, base, regional)
+			assert.Equal(t, tt.region, base.Region)
+			assert.Equal(t, tt.wantRegion, regional.Region)
+
+			overridden := base.WithRoute(api.RouteAsia)
+			assert.NotSame(t, base, overridden)
+			assert.Equal(t, tt.region, base.Region)
+			assert.Equal(t, api.Region(api.RouteAsia), overridden.Region)
+		})
+	}
+}

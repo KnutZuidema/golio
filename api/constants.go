@@ -73,6 +73,7 @@ var (
 		RegionMiddleEast:        RouteEurope,
 		RegionNorthAmerica:      RouteAmericas,
 		RegionOceania:           RouteSEA,
+		RegionPBE:               RouteAmericas,
 		RegionRussia:            RouteEurope,
 		RegionSouthEastAsia:     RouteSEA,
 		RegionTurkey:            RouteEurope,
