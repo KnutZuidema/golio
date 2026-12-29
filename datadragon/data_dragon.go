@@ -5,11 +5,12 @@ package datadragon
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 
 	log "github.com/sirupsen/logrus"
 
@@ -46,23 +47,23 @@ var (
 
 // Client provides access to all data provided by the Data Dragon service
 type Client struct {
-	logger             log.FieldLogger
-	Version            string
-	Language           languageCode
-	client             internal.Doer
-	championsMu        sync.RWMutex
-	championsById      map[string]ChampionDataExtended
-	getChampionsToggle uint32
-	profileIconsMu     sync.RWMutex
-	profileIcons       []ProfileIcon
-	itemsMu            sync.RWMutex
-	items              []Item
-	masteriesMu        sync.RWMutex
-	masteries          []Mastery
-	runesMu            sync.RWMutex
-	runes              []Item
-	summonersMu        sync.RWMutex
-	summoners          []SummonerSpell
+	logger          log.FieldLogger
+	Version         string
+	Language        languageCode
+	client          internal.Doer
+	championsMu     sync.RWMutex
+	championsByID   map[string]ChampionDataExtended
+	championsLoaded bool
+	profileIconsMu  sync.RWMutex
+	profileIcons    []ProfileIcon
+	itemsMu         sync.RWMutex
+	items           []Item
+	masteriesMu     sync.RWMutex
+	masteries       []Mastery
+	runesMu         sync.RWMutex
+	runes           []Item
+	summonersMu     sync.RWMutex
+	summoners       []SummonerSpell
 }
 
 // NewClient returns a new client for the Data Dragon service.
@@ -70,7 +71,7 @@ func NewClient(client internal.Doer, region api.Region, logger log.FieldLogger) 
 	c := &Client{
 		client:        client,
 		logger:        logger.WithField("client", "data dragon"),
-		championsById: map[string]ChampionDataExtended{},
+		championsByID: map[string]ChampionDataExtended{},
 	}
 	if err := c.init(regionToRealmRegion[region]); err != nil {
 		c.Version = fallbackVersion
@@ -84,13 +85,17 @@ func (c *Client) init(region string) error {
 		Version  string `json:"v"`
 		Language string `json:"l"`
 	}
-	response, err := c.doRequest(dataDragonBaseURL, fmt.Sprintf("/realms/%s.json", region))
+	response, err := c.doRequest(dataDragonBaseURL, fmt.Sprintf("/realms/%s.json", url.PathEscape(region)))
 	if err != nil {
 		return err
 	}
 	if response.Body == nil {
 		return fmt.Errorf("no response body")
 	}
+	defer func() {
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
+	}()
 	if err := json.NewDecoder(response.Body).Decode(&res); err != nil {
 		return err
 	}
@@ -103,19 +108,22 @@ func (c *Client) init(region string) error {
 func (c *Client) GetChampions() ([]ChampionData, error) {
 	unlock, toggle := internal.RWLockToggle(&c.championsMu)
 	defer unlock()
-	if atomic.CompareAndSwapUint32(&c.getChampionsToggle, 0, 1) {
+	if !c.championsLoaded {
 		toggle()
-		var champions map[string]ChampionData
-		if err := c.getInto("/champion.json", &champions); err != nil {
-			return nil, err
-		}
-		for _, champion := range champions {
-			data := ChampionDataExtended{ChampionData: champion}
-			c.championsById[champion.ID] = data
+		if !c.championsLoaded {
+			var champions map[string]ChampionData
+			if err := c.getInto("/champion.json", &champions); err != nil {
+				return nil, err
+			}
+			for _, champion := range champions {
+				data := ChampionDataExtended{ChampionData: champion}
+				c.championsByID[champion.ID] = data
+			}
+			c.championsLoaded = true
 		}
 	}
-	res := make([]ChampionData, 0, len(c.championsById))
-	for _, champion := range c.championsById {
+	res := make([]ChampionData, 0, len(c.championsByID))
+	for _, champion := range c.championsByID {
 		res = append(res, champion.ChampionData)
 	}
 	return res, nil
@@ -125,18 +133,21 @@ func (c *Client) GetChampions() ([]ChampionData, error) {
 func (c *Client) GetChampionByID(id string) (ChampionDataExtended, error) {
 	unlock, toggle := internal.RWLockToggle(&c.championsMu)
 	defer unlock()
-	champion, ok := c.championsById[id]
+	champion, ok := c.championsByID[id]
 	if !ok || champion.Lore == "" {
 		toggle()
-		var data map[string]ChampionDataExtended
-		if err := c.getInto(fmt.Sprintf("/champion/%s.json", id), &data); err != nil {
-			return ChampionDataExtended{}, err
+		champion, ok = c.championsByID[id]
+		if !ok || champion.Lore == "" {
+			var data map[string]ChampionDataExtended
+			if err := c.getInto(fmt.Sprintf("/champion/%s.json", url.PathEscape(id)), &data); err != nil {
+				return ChampionDataExtended{}, err
+			}
+			champion, ok = data[id]
+			if !ok {
+				return ChampionDataExtended{}, api.ErrNotFound
+			}
+			c.championsByID[id] = champion
 		}
-		champion, ok = data[id]
-		if !ok {
-			return ChampionDataExtended{}, api.ErrNotFound
-		}
-		c.championsById[id] = champion
 	}
 	return champion, nil
 }
@@ -161,13 +172,15 @@ func (c *Client) GetProfileIcons() ([]ProfileIcon, error) {
 	defer unlock()
 	if len(c.profileIcons) < 1 {
 		toggle()
-		var res map[string]ProfileIcon
-		if err := c.getInto("/profileicon.json", &res); err != nil {
-			return nil, err
-		}
-		c.profileIcons = make([]ProfileIcon, 0, len(res))
-		for _, profileIcon := range res {
-			c.profileIcons = append(c.profileIcons, profileIcon)
+		if len(c.profileIcons) < 1 {
+			var res map[string]ProfileIcon
+			if err := c.getInto("/profileicon.json", &res); err != nil {
+				return nil, err
+			}
+			c.profileIcons = make([]ProfileIcon, 0, len(res))
+			for _, profileIcon := range res {
+				c.profileIcons = append(c.profileIcons, profileIcon)
+			}
 		}
 	}
 	res := make([]ProfileIcon, len(c.profileIcons))
@@ -195,14 +208,16 @@ func (c *Client) GetItems() ([]Item, error) {
 	defer unlock()
 	if len(c.items) < 1 {
 		toggle()
-		var res map[string]Item
-		if err := c.getInto("/item.json", &res); err != nil {
-			return nil, err
-		}
-		c.items = make([]Item, 0, len(res))
-		for id, item := range res {
-			item.ID = id
-			c.items = append(c.items, item)
+		if len(c.items) < 1 {
+			var res map[string]Item
+			if err := c.getInto("/item.json", &res); err != nil {
+				return nil, err
+			}
+			c.items = make([]Item, 0, len(res))
+			for id, item := range res {
+				item.ID = id
+				c.items = append(c.items, item)
+			}
 		}
 	}
 	res := make([]Item, len(c.items))
@@ -231,13 +246,15 @@ func (c *Client) GetMasteries() ([]Mastery, error) {
 	defer unlock()
 	if len(c.masteries) < 1 {
 		toggle()
-		var res map[string]Mastery
-		if err := c.getInto("/mastery.json", &res); err != nil {
-			return nil, err
-		}
-		c.masteries = make([]Mastery, 0, len(res))
-		for _, mastery := range res {
-			c.masteries = append(c.masteries, mastery)
+		if len(c.masteries) < 1 {
+			var res map[string]Mastery
+			if err := c.getInto("/mastery.json", &res); err != nil {
+				return nil, err
+			}
+			c.masteries = make([]Mastery, 0, len(res))
+			for _, mastery := range res {
+				c.masteries = append(c.masteries, mastery)
+			}
 		}
 	}
 	res := make([]Mastery, len(c.masteries))
@@ -266,14 +283,16 @@ func (c *Client) GetRunes() ([]Item, error) {
 	defer unlock()
 	if len(c.runes) < 1 {
 		toggle()
-		var res map[string]Item
-		if err := c.getInto("/rune.json", &res); err != nil {
-			return nil, err
-		}
-		c.runes = make([]Item, 0, len(res))
-		for id, runeItem := range res {
-			runeItem.ID = id
-			c.runes = append(c.runes, runeItem)
+		if len(c.runes) < 1 {
+			var res map[string]Item
+			if err := c.getInto("/rune.json", &res); err != nil {
+				return nil, err
+			}
+			c.runes = make([]Item, 0, len(res))
+			for id, runeItem := range res {
+				runeItem.ID = id
+				c.runes = append(c.runes, runeItem)
+			}
 		}
 	}
 	res := make([]Item, len(c.runes))
@@ -301,13 +320,15 @@ func (c *Client) GetSummonerSpells() ([]SummonerSpell, error) {
 	defer unlock()
 	if len(c.summoners) < 1 {
 		toggle()
-		var res map[string]SummonerSpell
-		if err := c.getInto("/summoner.json", &res); err != nil {
-			return nil, err
-		}
-		c.summoners = make([]SummonerSpell, 0, len(res))
-		for _, summoner := range res {
-			c.summoners = append(c.summoners, summoner)
+		if len(c.summoners) < 1 {
+			var res map[string]SummonerSpell
+			if err := c.getInto("/summoner.json", &res); err != nil {
+				return nil, err
+			}
+			c.summoners = make([]SummonerSpell, 0, len(res))
+			for _, summoner := range res {
+				c.summoners = append(c.summoners, summoner)
+			}
 		}
 	}
 	res := make([]SummonerSpell, len(c.summoners))
@@ -332,8 +353,8 @@ func (c *Client) GetSummonerSpell(id string) (SummonerSpell, error) {
 // ClearCaches resets all caches of the data dragon client
 func (c *Client) ClearCaches() {
 	c.championsMu.Lock()
-	c.championsById = map[string]ChampionDataExtended{}
-	atomic.StoreUint32(&c.getChampionsToggle, 0)
+	c.championsByID = map[string]ChampionDataExtended{}
+	c.championsLoaded = false
 	c.championsMu.Unlock()
 	c.masteriesMu.Lock()
 	c.masteries = []Mastery{}
@@ -357,13 +378,23 @@ func (c *Client) getInto(endpoint string, target interface{}) error {
 	if err != nil {
 		return err
 	}
-	var ddResponse dataDragonResponse
+	if response.Body == nil {
+		return fmt.Errorf("no response body")
+	}
+	defer func() {
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
+	}()
+	var ddResponse struct {
+		Data json.RawMessage `json:"data"`
+	}
 	if err = json.NewDecoder(response.Body).Decode(&ddResponse); err != nil {
 		return err
 	}
-	// this can not return an error. the error would have been returned during the above decode already
-	data, _ := json.Marshal(ddResponse.Data)
-	return json.Unmarshal(data, &target)
+	if len(ddResponse.Data) == 0 {
+		return nil
+	}
+	return json.Unmarshal(ddResponse.Data, target)
 }
 
 func (c *Client) doRequest(format dataDragonURL, endpoint string) (*http.Response, error) {
@@ -376,15 +407,18 @@ func (c *Client) doRequest(format dataDragonURL, endpoint string) (*http.Respons
 		return nil, err
 	}
 	if response.StatusCode < 200 || response.StatusCode > 299 {
-		var err error
-		err, ok := api.StatusToError[response.StatusCode]
+		if response.Body != nil {
+			_, _ = io.Copy(io.Discard, response.Body)
+			_ = response.Body.Close()
+		}
+		apiErr, ok := api.StatusToError[response.StatusCode]
 		if !ok {
-			err = api.Error{
+			apiErr = api.Error{
 				Message:    "unknown error reason",
 				StatusCode: response.StatusCode,
 			}
 		}
-		return nil, err
+		return nil, apiErr
 	}
 	return response, nil
 }
@@ -417,25 +451,28 @@ func (c *Client) newRequest(format dataDragonURL, endpoint string) (*http.Reques
 func versionGreaterThan(v1, v2 string) bool {
 	v1Split := strings.Split(v1, ".")
 	v2Split := strings.Split(v2, ".")
-	for i := 0; i < len(v1Split) && i < len(v2Split); i++ {
-		int1, err := strconv.Atoi(v1Split[i])
-		if err != nil {
-			return false
+	maxLen := max(len(v1Split), len(v2Split))
+	for i := 0; i < maxLen; i++ {
+		var int1, int2 int
+		var err error
+		if i < len(v1Split) {
+			int1, err = strconv.Atoi(v1Split[i])
+			if err != nil {
+				return false
+			}
 		}
-		int2, err := strconv.Atoi(v2Split[i])
-		if err != nil {
-			return false
+		if i < len(v2Split) {
+			int2, err = strconv.Atoi(v2Split[i])
+			if err != nil {
+				return false
+			}
 		}
 		if int1 > int2 {
 			return true
 		}
+		if int1 < int2 {
+			return false
+		}
 	}
 	return false
-}
-
-type dataDragonResponse struct {
-	Type    string
-	Format  string
-	Version string
-	Data    interface{}
 }

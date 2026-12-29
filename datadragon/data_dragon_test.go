@@ -3,6 +3,9 @@ package datadragon
 import (
 	"fmt"
 	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	log "github.com/sirupsen/logrus"
@@ -704,7 +707,10 @@ func TestClient_doRequest(t *testing.T) {
 		t.Run(
 			tt.name, func(t *testing.T) {
 				c := NewClient(tt.doer, api.RegionEuropeWest, log.StandardLogger())
-				_, err := c.doRequest(tt.format, tt.endpoint)
+				resp, err := c.doRequest(tt.format, tt.endpoint)
+				if resp != nil && resp.Body != nil {
+					_ = resp.Body.Close()
+				}
 				assert.Equal(t, err != nil, tt.wantErr)
 			},
 		)
@@ -793,6 +799,86 @@ func Test_versionGreaterThan(t *testing.T) {
 			},
 			want: false,
 		},
+		{
+			name: "lower major higher minor",
+			args: args{
+				v1: "6.24.1",
+				v2: "7.23.1",
+			},
+			want: false,
+		},
+		{
+			name: "higher major lower minor",
+			args: args{
+				v1: "7.23.1",
+				v2: "6.24.1",
+			},
+			want: true,
+		},
+		{
+			name: "equal versions",
+			args: args{
+				v1: "7.23.1",
+				v2: "7.23.1",
+			},
+			want: false,
+		},
+		{
+			name: "same major higher minor",
+			args: args{
+				v1: "7.24.0",
+				v2: "7.23.1",
+			},
+			want: true,
+		},
+		{
+			name: "multi-digit major",
+			args: args{
+				v1: "10.1.1",
+				v2: "7.23.1",
+			},
+			want: true,
+		},
+		{
+			name: "invalid first arg",
+			args: args{
+				v1: "a",
+				v2: "1",
+			},
+			want: false,
+		},
+		{
+			name: "longer first with non-zero trailing segment",
+			args: args{
+				v1: "7.23.1",
+				v2: "7.23",
+			},
+			want: true,
+		},
+		{
+			name: "longer second with non-zero trailing segment",
+			args: args{
+				v1: "7.23",
+				v2: "7.23.1",
+			},
+			want: false,
+		},
+		{
+			name: "longer first with zero trailing segment",
+			args: args{
+				v1: "7.23.0",
+				v2: "7.23",
+			},
+			want: false,
+		},
+		{
+			name: "longer second with zero trailing segment",
+			args: args{
+				v1: "7.23",
+				v2: "7.23.0",
+			},
+			want: false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(
@@ -803,6 +889,13 @@ func Test_versionGreaterThan(t *testing.T) {
 			},
 		)
 	}
+}
+
+type dataDragonResponse struct {
+	Type    string
+	Format  string
+	Version string
+	Data    interface{}
 }
 
 func dataDragonResponseDoer(object interface{}) internal.Doer {
@@ -821,4 +914,137 @@ func (e errorReadCloser) Read(p []byte) (n int, err error) {
 
 func (e errorReadCloser) Close() error {
 	return fmt.Errorf("error")
+}
+
+type trackingBody struct {
+	reader *strings.Reader
+	closed bool
+}
+
+func (b *trackingBody) Read(p []byte) (int, error) { return b.reader.Read(p) }
+func (b *trackingBody) Close() error               { b.closed = true; return nil }
+
+func TestClient_GetChampionsRetryAfterFailure(t *testing.T) {
+	t.Parallel()
+	var champCalls atomic.Int32
+	doer := &mock.Doer{
+		Custom: func(r *http.Request) (*http.Response, error) {
+			if strings.HasSuffix(r.URL.Path, "/champion.json") {
+				if champCalls.Add(1) == 1 {
+					return mock.NewStatusMockDoer(http.StatusInternalServerError).Do(r)
+				}
+				return dataDragonResponseDoer(map[string]ChampionData{
+					"Aatrox": {ID: "Aatrox", Name: "Aatrox"},
+				}).Do(r)
+			}
+			return mock.NewJSONMockDoer(map[string]string{"v": "14.1.1", "l": "en_US"}, http.StatusOK).Do(r)
+		},
+	}
+	c := NewClient(doer, api.RegionEuropeWest, log.StandardLogger())
+
+	_, err := c.GetChampions()
+	assert.Equal(t, api.ErrInternalServerError, err)
+
+	got, err := c.GetChampions()
+	require.NoError(t, err)
+	assert.Equal(t, []ChampionData{{ID: "Aatrox", Name: "Aatrox"}}, got)
+	assert.Equal(t, int32(2), champCalls.Load())
+}
+
+func TestClient_ClosesResponseBodies(t *testing.T) {
+	t.Parallel()
+	initBody := &trackingBody{reader: strings.NewReader(`{"v":"14.1.1","l":"en_US"}`)}
+	okBody := &trackingBody{reader: strings.NewReader(`{"data":{"Aatrox":{"id":"Aatrox","name":"Aatrox"}}}`)}
+	errBody := &trackingBody{reader: strings.NewReader("forbidden")}
+
+	call := 0
+	doer := &mock.Doer{
+		Custom: func(_ *http.Request) (*http.Response, error) {
+			call++
+			switch call {
+			case 1:
+				return &http.Response{StatusCode: http.StatusOK, Body: initBody}, nil
+			case 2:
+				return &http.Response{StatusCode: http.StatusOK, Body: okBody}, nil
+			default:
+				return &http.Response{StatusCode: http.StatusForbidden, Body: errBody}, nil
+			}
+		},
+	}
+
+	c := NewClient(doer, api.RegionEuropeWest, log.StandardLogger())
+	assert.True(t, initBody.closed)
+
+	champs, err := c.GetChampions()
+	require.NoError(t, err)
+	require.Len(t, champs, 1)
+	assert.True(t, okBody.closed)
+
+	_, err = c.GetItems()
+	assert.Equal(t, api.ErrForbidden, err)
+	assert.True(t, errBody.closed)
+	assert.Equal(t, 0, errBody.reader.Len())
+}
+
+func TestClient_ConcurrentCacheAccessAndClear(t *testing.T) {
+	t.Parallel()
+	var champCalls atomic.Int32
+	doer := &mock.Doer{
+		Custom: func(r *http.Request) (*http.Response, error) {
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/champion.json"):
+				champCalls.Add(1)
+				return dataDragonResponseDoer(map[string]ChampionData{
+					"Aatrox": {ID: "Aatrox", Name: "Aatrox"},
+				}).Do(r)
+			case strings.HasSuffix(r.URL.Path, "/champion/Aatrox.json"):
+				return dataDragonResponseDoer(map[string]ChampionDataExtended{
+					"Aatrox": {ChampionData: ChampionData{ID: "Aatrox", Name: "Aatrox"}, Lore: "darkin"},
+				}).Do(r)
+			case strings.HasSuffix(r.URL.Path, "/profileicon.json"):
+				return dataDragonResponseDoer(map[string]ProfileIcon{"1": {ID: 1}}).Do(r)
+			case strings.HasSuffix(r.URL.Path, "/item.json"):
+				return dataDragonResponseDoer(map[string]Item{"1001": {}}).Do(r)
+			case strings.HasSuffix(r.URL.Path, "/mastery.json"):
+				return dataDragonResponseDoer(map[string]Mastery{"1": {ID: 1}}).Do(r)
+			case strings.HasSuffix(r.URL.Path, "/rune.json"):
+				return dataDragonResponseDoer(map[string]Item{"5001": {}}).Do(r)
+			case strings.HasSuffix(r.URL.Path, "/summoner.json"):
+				return dataDragonResponseDoer(map[string]SummonerSpell{"Flash": {Key: "4"}}).Do(r)
+			default:
+				return mock.NewJSONMockDoer(map[string]string{"v": "14.1.1", "l": "en_US"}, http.StatusOK).Do(r)
+			}
+		},
+	}
+
+	c := NewClient(doer, api.RegionEuropeWest, log.StandardLogger())
+
+	// Cold cache: concurrent GetChampions calls fetch once.
+	var coldWG sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		coldWG.Add(1)
+		go func() {
+			defer coldWG.Done()
+			got, err := c.GetChampions()
+			assert.NoError(t, err)
+			assert.Len(t, got, 1)
+		}()
+	}
+	coldWG.Wait()
+	assert.Equal(t, int32(1), champCalls.Load())
+
+	// Mixed concurrent getters + ClearCaches under -race.
+	var wg sync.WaitGroup
+	for i := 0; i < 12; i++ {
+		wg.Add(8)
+		go func() { defer wg.Done(); _, err := c.GetChampions(); assert.NoError(t, err) }()
+		go func() { defer wg.Done(); _, err := c.GetChampionByID("Aatrox"); assert.NoError(t, err) }()
+		go func() { defer wg.Done(); _, err := c.GetProfileIcons(); assert.NoError(t, err) }()
+		go func() { defer wg.Done(); _, err := c.GetItems(); assert.NoError(t, err) }()
+		go func() { defer wg.Done(); _, err := c.GetMasteries(); assert.NoError(t, err) }()
+		go func() { defer wg.Done(); _, err := c.GetRunes(); assert.NoError(t, err) }()
+		go func() { defer wg.Done(); _, err := c.GetSummonerSpells(); assert.NoError(t, err) }()
+		go func() { defer wg.Done(); c.ClearCaches() }()
+	}
+	wg.Wait()
 }

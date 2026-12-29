@@ -3,10 +3,14 @@ package static
 import (
 	"fmt"
 	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/KnutZuidema/golio/api"
 	"github.com/KnutZuidema/golio/internal"
@@ -461,6 +465,12 @@ func TestClient_getInto(t *testing.T) {
 			doer:    mock.NewJSONMockDoer(0, 200),
 			wantErr: true,
 		},
+		{
+			name:    "nil response body",
+			target:  &[]Season{},
+			doer:    mock.NewStatusMockDoer(200),
+			wantErr: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(
@@ -476,4 +486,97 @@ func TestClient_getInto(t *testing.T) {
 func TestClient_ClearCaches(t *testing.T) {
 	client := NewClient(http.DefaultClient, log.StandardLogger())
 	client.ClearCaches()
+}
+
+type trackingBody struct {
+	reader *strings.Reader
+	closed bool
+}
+
+func (b *trackingBody) Read(p []byte) (int, error) { return b.reader.Read(p) }
+func (b *trackingBody) Close() error               { b.closed = true; return nil }
+
+func TestClient_getIntoHandlesInvalidURLAndClosesBodies(t *testing.T) {
+	t.Parallel()
+	c := NewClient(mock.NewStatusMockDoer(200), log.StandardLogger())
+	err := c.getInto("://bad\nurl", &[]Season{})
+	require.Error(t, err)
+
+	okBody := &trackingBody{reader: strings.NewReader(`[{"id":1,"season":"PRESEASON"}]`)}
+	c = NewClient(&mock.Doer{
+		Custom: func(_ *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Body: okBody}, nil
+		},
+	}, log.StandardLogger())
+	var seasons []Season
+	require.NoError(t, c.getInto(staticDataEndpointSeasons, &seasons))
+	assert.True(t, okBody.closed)
+
+	errBody := &trackingBody{reader: strings.NewReader("forbidden")}
+	c = NewClient(&mock.Doer{
+		Custom: func(_ *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusForbidden, Body: errBody}, nil
+		},
+	}, log.StandardLogger())
+	err = c.getInto(staticDataEndpointSeasons, &seasons)
+	assert.Equal(t, api.ErrForbidden, err)
+	assert.True(t, errBody.closed)
+	assert.Equal(t, 0, errBody.reader.Len())
+}
+
+func TestClient_ConcurrentCacheAccessAndClear(t *testing.T) {
+	t.Parallel()
+	var seasonsCalls, queuesCalls, mapsCalls, modesCalls, typesCalls atomic.Int32
+	doer := &mock.Doer{
+		Custom: func(r *http.Request) (*http.Response, error) {
+			switch r.URL.String() {
+			case staticDataEndpointSeasons:
+				seasonsCalls.Add(1)
+				return mock.NewJSONMockDoer([]Season{{ID: 1}}, http.StatusOK).Do(r)
+			case staticDataEndpointQueues:
+				queuesCalls.Add(1)
+				return mock.NewJSONMockDoer([]Queue{{ID: 2}}, http.StatusOK).Do(r)
+			case staticDataEndpointMaps:
+				mapsCalls.Add(1)
+				return mock.NewJSONMockDoer([]Map{{ID: 3}}, http.StatusOK).Do(r)
+			case staticDataEndpointGameModes:
+				modesCalls.Add(1)
+				return mock.NewJSONMockDoer([]GameMode{{Mode: "CLASSIC"}}, http.StatusOK).Do(r)
+			case staticDataEndpointGameTypes:
+				typesCalls.Add(1)
+				return mock.NewJSONMockDoer([]GameType{{Type: "MATCHED_GAME"}}, http.StatusOK).Do(r)
+			default:
+				return nil, fmt.Errorf("unexpected endpoint: %s", r.URL.String())
+			}
+		},
+	}
+
+	c := NewClient(doer, log.StandardLogger())
+
+	// Cold cache: concurrent readers of the same key should trigger a single fetch.
+	var coldWG sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		coldWG.Add(1)
+		go func() {
+			defer coldWG.Done()
+			got, err := c.GetSeasons()
+			assert.NoError(t, err)
+			assert.Equal(t, []Season{{ID: 1}}, got)
+		}()
+	}
+	coldWG.Wait()
+	assert.Equal(t, int32(1), seasonsCalls.Load())
+
+	// Mixed concurrent getters + ClearCaches under -race.
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(6)
+		go func() { defer wg.Done(); _, err := c.GetSeasons(); assert.NoError(t, err) }()
+		go func() { defer wg.Done(); _, err := c.GetQueues(); assert.NoError(t, err) }()
+		go func() { defer wg.Done(); _, err := c.GetMaps(); assert.NoError(t, err) }()
+		go func() { defer wg.Done(); _, err := c.GetGameModes(); assert.NoError(t, err) }()
+		go func() { defer wg.Done(); _, err := c.GetGameTypes(); assert.NoError(t, err) }()
+		go func() { defer wg.Done(); c.ClearCaches() }()
+	}
+	wg.Wait()
 }

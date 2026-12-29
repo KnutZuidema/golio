@@ -4,6 +4,8 @@ package static
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"sync"
 
@@ -16,45 +18,44 @@ import (
 // Client provides access to static data provided by Riot
 // data is fetched on the first call to each method and cached for further calls
 type Client struct {
-	logger  logrus.FieldLogger
-	client  internal.Doer
-	mutexes map[string]*sync.RWMutex
-	cache   map[string]interface{}
+	logger logrus.FieldLogger
+	client internal.Doer
+	mu     sync.RWMutex
+	cache  map[string]interface{}
 }
 
 // NewClient returns a new client
 func NewClient(doer internal.Doer, logger logrus.FieldLogger) *Client {
-	mutexes := map[string]*sync.RWMutex{
-		"seasons":   {},
-		"queues":    {},
-		"maps":      {},
-		"gameModes": {},
-		"gameTypes": {},
-	}
 	return &Client{
-		logger:  logger,
-		client:  doer,
-		mutexes: mutexes,
-		cache:   map[string]interface{}{},
+		logger: logger,
+		client: doer,
+		cache:  map[string]interface{}{},
 	}
+}
+
+func getCachedSlice[T any](c *Client, key, endpoint string) ([]T, error) {
+	unlock, toggle := internal.RWLockToggle(&c.mu)
+	defer unlock()
+	items, ok := c.cache[key].([]T)
+	if !ok {
+		toggle()
+		if items, ok = c.cache[key].([]T); !ok {
+			var fetched []T
+			if err := c.getInto(endpoint, &fetched); err != nil {
+				return nil, err
+			}
+			items = fetched
+			c.cache[key] = items
+		}
+	}
+	res := make([]T, len(items))
+	copy(res, items)
+	return res, nil
 }
 
 // GetSeasons returns static data for seasons
 func (c *Client) GetSeasons() ([]Season, error) {
-	mu := c.mutexes["seasons"]
-	unlock, toggle := internal.RWLockToggle(mu)
-	defer unlock()
-	seasons, ok := c.cache["seasons"].([]Season)
-	if !ok {
-		toggle()
-		if err := c.getInto(staticDataEndpointSeasons, &seasons); err != nil {
-			return nil, err
-		}
-		c.cache["seasons"] = seasons
-	}
-	res := make([]Season, len(seasons))
-	copy(res, seasons)
-	return res, nil
+	return getCachedSlice[Season](c, "seasons", staticDataEndpointSeasons)
 }
 
 // GetSeason returns the season for the specified id or an error if no season for the id exists
@@ -73,20 +74,7 @@ func (c *Client) GetSeason(id int) (Season, error) {
 
 // GetQueues returns static data for queues
 func (c *Client) GetQueues() ([]Queue, error) {
-	mu := c.mutexes["queues"]
-	unlock, toggle := internal.RWLockToggle(mu)
-	defer unlock()
-	queues, ok := c.cache["queues"].([]Queue)
-	if !ok {
-		toggle()
-		if err := c.getInto(staticDataEndpointQueues, &queues); err != nil {
-			return nil, err
-		}
-		c.cache["queues"] = queues
-	}
-	res := make([]Queue, len(queues))
-	copy(res, queues)
-	return res, nil
+	return getCachedSlice[Queue](c, "queues", staticDataEndpointQueues)
 }
 
 // GetQueue returns the queue for the specified id or an error if no queue for the id exists
@@ -105,20 +93,7 @@ func (c *Client) GetQueue(id int) (Queue, error) {
 
 // GetMaps returns static data for maps
 func (c *Client) GetMaps() ([]Map, error) {
-	mu := c.mutexes["maps"]
-	unlock, toggle := internal.RWLockToggle(mu)
-	defer unlock()
-	maps, ok := c.cache["maps"].([]Map)
-	if !ok {
-		toggle()
-		if err := c.getInto(staticDataEndpointMaps, &maps); err != nil {
-			return nil, err
-		}
-		c.cache["maps"] = maps
-	}
-	res := make([]Map, len(maps))
-	copy(res, maps)
-	return res, nil
+	return getCachedSlice[Map](c, "maps", staticDataEndpointMaps)
 }
 
 // GetMap returns the map for the specified id or an error if no map for the id exists
@@ -137,20 +112,7 @@ func (c *Client) GetMap(id int) (Map, error) {
 
 // GetGameModes returns static data for game modes
 func (c *Client) GetGameModes() ([]GameMode, error) {
-	mu := c.mutexes["gameModes"]
-	unlock, toggle := internal.RWLockToggle(mu)
-	defer unlock()
-	gameModes, ok := c.cache["gameModes"].([]GameMode)
-	if !ok {
-		toggle()
-		if err := c.getInto(staticDataEndpointGameModes, &gameModes); err != nil {
-			return nil, err
-		}
-		c.cache["gameModes"] = gameModes
-	}
-	res := make([]GameMode, len(gameModes))
-	copy(res, gameModes)
-	return res, nil
+	return getCachedSlice[GameMode](c, "gameModes", staticDataEndpointGameModes)
 }
 
 // GetGameMode returns the game mode for the specified id or an error if no mode for the id exists
@@ -169,20 +131,7 @@ func (c *Client) GetGameMode(mode string) (GameMode, error) {
 
 // GetGameTypes returns static data for game types
 func (c *Client) GetGameTypes() ([]GameType, error) {
-	mu := c.mutexes["gameTypes"]
-	unlock, toggle := internal.RWLockToggle(mu)
-	defer unlock()
-	gameTypes, ok := c.cache["gameTypes"].([]GameType)
-	if !ok {
-		toggle()
-		if err := c.getInto(staticDataEndpointGameTypes, &gameTypes); err != nil {
-			return nil, err
-		}
-		c.cache["gameTypes"] = gameTypes
-	}
-	res := make([]GameType, len(gameTypes))
-	copy(res, gameTypes)
-	return res, nil
+	return getCachedSlice[GameType](c, "gameTypes", staticDataEndpointGameTypes)
 }
 
 // GetGameType returns the game type for the specified id or an error if no type for the id exists
@@ -201,27 +150,38 @@ func (c *Client) GetGameType(typ string) (GameType, error) {
 
 // ClearCaches clears caches for all methods
 func (c *Client) ClearCaches() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.cache = map[string]interface{}{}
 }
 
 func (c *Client) getInto(endpoint string, target interface{}) error {
-	req, _ := http.NewRequest(http.MethodGet, endpoint, nil)
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+	if err != nil {
+		return err
+	}
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return err
 	}
+	if resp.Body != nil {
+		defer func() {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+		}()
+	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		err, ok := api.StatusToError[resp.StatusCode]
+		apiErr, ok := api.StatusToError[resp.StatusCode]
 		if !ok {
-			err = api.Error{
+			apiErr = api.Error{
 				Message:    "unknown error reason",
 				StatusCode: resp.StatusCode,
 			}
 		}
-		return err
+		return apiErr
 	}
-	if err := json.NewDecoder(resp.Body).Decode(target); err != nil {
-		return err
+	if resp.Body == nil {
+		return fmt.Errorf("no response body")
 	}
-	return nil
+	return json.NewDecoder(resp.Body).Decode(target)
 }
